@@ -1,0 +1,35 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build quantos.exe
+        working-directory: filemanager
+        run: cargo build --release --bin quantos
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item build.ps1, QuantOS-Builder.ps1, catalog.psd1, Build.cmd, README.md, LICENSE pkg
+          Copy-Item image, tools pkg -Recurse
+          Copy-Item filemanager\target\release\quantos.exe pkg
+          Compress-Archive pkg\* QuantOS.zip
+          (Get-FileHash QuantOS.zip -Algorithm SHA256).Hash | Set-Content QuantOS.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuantOS
+          path: QuantOS.zip*
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            QuantOS.zip
+            QuantOS.zip.sha256

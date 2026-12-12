@@ -1,0 +1,143 @@
+# QuantOS
+
+**A lighter Windows 11 for low-end PCs, that still looks and works like Windows 11.**
+
+QuantOS is a script that takes the **official Windows 11 ISO you download from Microsoft** and builds a slimmer version of it. It removes the preinstalled apps, ads, Copilot and Recall, and the background services most people never use. It keeps the normal Windows 11 look: Start, the taskbar, Settings, the Store, Edge and WebView2 all still work.
+
+> **This project does not distribute Windows.** There is no ISO to download here. You bring your own official ISO, and you need a valid licence for the edition you install. QuantOS is not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft Corporation.
+
+## Results
+
+Measured in a 4 GB VirtualBox VM, Windows 11 Pro, idle after sign-in:
+
+| | Stock Windows 11 | QuantOS |
+|---|---|---|
+| RAM in use at idle | ~2.1 GB | ~1.2 GB |
+| Opening a folder (System32) | ~2 s (File Explorer) | ~0.2 s (optional QuantOS file manager) |
+
+These numbers come from one VM. Real hardware results will differ; please share yours in an issue.
+
+## How to use it
+
+**You need:**
+- A Windows 10 or 11 PC to build on, with an administrator account and about 20 GB of free disk space.
+- The official Windows 11 ISO (x64) from https://www.microsoft.com/software-download/windows11.
+- Microsoft's free ISO writer, `oscdimg`. Install the [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install) and tick only **Deployment Tools**.
+
+**Steps:**
+1. Download `QuantOS.zip` from [Releases](../../releases) and unzip it. Check its SHA-256 against `QuantOS.zip.sha256`.
+2. Double-click **`Build.cmd`** in File Explorer and approve the admin prompt. **QuantOS Builder** opens.
+3. On **Windows image**, choose your ISO and the edition your PC is licensed for (most laptops come with Home).
+4. Go through the pages and tick what you want removed or changed: **Apps**, **Components**, **Privacy**, **Performance and desktop**, **Security and updates**, **Setup and extras**. Everything starts at the recommended choice, so you can also go straight to **Build**.
+5. Click **Build ISO**. It takes 20–40 minutes, with progress shown in the window. The slim ISO is saved next to the original as `<name>-slim.iso` unless you choose another place.
+6. Write it to a USB stick with [Rufus](https://rufus.ie) ("Standard Windows installation"; leave Rufus's own customisation options off), boot from it and install.
+
+Setup still asks which disk to install to: nothing is wiped without you choosing it. It creates a local account (default name `User`) with no password, and Windows makes you set a password at the first sign-in. No Microsoft account is needed. The first sign-in takes a minute longer while QuantOS finishes setting things up.
+
+**Save settings...** on the Build page writes your choices to a file. Share it, or load it next time with **Load settings...**. The builder also reopens with your last choices.
+
+Start `Build.cmd` from File Explorer, not from a terminal inside another app. Some apps run their terminals in a sandbox where Windows' image tool (DISM) can't open the image.
+
+### Command line
+
+Everything the window does is also available from an admin PowerShell:
+
+```powershell
+.\build.ps1 -Iso D:\Win11.iso -Edition "Windows 11 Home"
+.\build.ps1 -Config quantos-settings.json
+.\build.ps1 -Config quantos-settings.json -ValidateOnly   # show what would be done, change nothing
+.\build.ps1 -Iso D:\Win11.iso -Edition "Windows 11 Pro" -UserName Sam -Search NoIndexer -FileManager
+```
+
+`-Config` takes a settings file saved from the window. Options given on the command line override it. Every app, component and setting the window offers is listed in `catalog.psd1`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `-Defender Off` | Keep | Turns Windows Defender off. **This leaves the PC with no antivirus.** The firewall and the Windows Security app keep working. QuantOS Settings can switch Defender back on. |
+| `-Updates Manual` | Auto | Windows only updates when you click "Check for updates". Security fixes stop arriving unless you do. |
+| `-Search NoIndexer` | Full | No background file indexing. Start still finds apps; searching file contents is slower. |
+| `-Search Off` | Full | Removes search from Start and the taskbar. |
+| `-FileManager` | off | Installs the QuantOS file manager (beta, see below). |
+| `-RemoveStore` | off | Removes the Microsoft Store. |
+| `-UserName` | `User` | Name of the account setup creates. |
+| `-NoHardwareBypass` | off | Keeps Windows 11's TPM 2.0, Secure Boot, CPU and RAM checks. By default they are skipped so the ISO installs on older PCs. |
+
+## What changes
+
+**Removed:** Copilot, Recall, Widgets, Clipchamp, News, Weather, Solitaire, Xbox apps, Teams, new Outlook, Mail and Calendar, People, Phone Link, Dev Home, Feedback Hub, Get Help, Tips, Maps, Alarms, Camera, Sound Recorder, To Do, Sticky Notes, Power Automate, Family, Quick Assist, OneDrive setup, Internet Explorer mode, WordPad, Windows Media Player (legacy), handwriting and speech packs.
+
+**Kept:** Start, taskbar, Settings, Microsoft Store, Edge, WebView2, Windows Terminal, Notepad, Calculator, Photos, Snipping Tool, winget, Windows Update and Windows Security (unless you choose otherwise).
+
+**Turned off:**
+- Ads, suggestions and "tips" in Start, Settings and the lock screen.
+- Web results in Start search.
+- Telemetry, error reporting and their scheduled tasks.
+- Background apps and Game DVR.
+- About 25 background services: Xbox, maps, Connected Devices, contacts and mail sync, the compatibility assistant, diagnostics, SysMain, Windows AI fabric and others.
+- Diagnostic event loggers, stopped 30 seconds after each boot.
+- Reserved storage (frees about 7 GB).
+
+**Changed:**
+- Svchost processes are grouped as on low-RAM PCs (about 40 fewer processes).
+- The system file cache is capped at 64 MB (files still stay cached in standby memory).
+- Edge doesn't run in the background.
+- Printing and file sharing start only when needed.
+- Desktops (not laptops) get the High performance power plan and no hibernation.
+
+### Trade-offs
+
+- **Printing:** the print spooler starts on demand. If a printer doesn't show up, run `Start-Service Spooler` as administrator, or set the Print Spooler service to Automatic.
+- **Sharing:** sharing folders from this PC to others on your network is off until you turn it back on.
+- **Gone:** Phone Link and "resume from phone", and the data-usage page in Settings.
+- **Not available:** Copilot and Recall.
+- **Big feature updates:** Windows may turn some services back on. Use **Low-memory tuning → QuantOS** in QuantOS Settings again afterwards.
+- **Defender notice:** with `-Defender Off`, Windows Security reports that virus protection is off. The firewall stays on.
+
+## Changing things back
+
+Open **QuantOS Settings** from Start. It lists each change QuantOS made, shows whether it's on, and switches it between **Windows default** and **QuantOS** with one click: Defender, the Windows Security app, automatic updates, the policies that make Settings say "managed by your organization", problem reports, telemetry, trimmed services, low-memory tuning and search indexing. Some changes finish after a restart; it tells you when.
+
+The same folder, `C:\Program Files\QuantOS\Tools`, also has:
+
+| Tool | What it does |
+|---|---|
+| `quantos-settings.ps1` | QuantOS Settings itself. `-List` prints the current states. |
+| `slim-mem-undo.ps1` | Run as administrator. Puts back the services, scheduled tasks and memory settings, then restart. |
+| `updates-auto.cmd` / `updates-manual.cmd` | Switch Windows Update between automatic and manual. |
+| `files-on.cmd` / `files-off.cmd` | Turn the QuantOS file manager on or off for your account. |
+
+Removed apps can be reinstalled from the Microsoft Store.
+
+## The QuantOS file manager (beta)
+
+The file manager is an optional replacement for File Explorer windows, written in Rust. File Explorer still runs the taskbar, Start and desktop; only folder windows change. Folders, drives and Win+E open in it. It opens folders about 10× faster than File Explorer and uses about 4 MB of RAM when no windows are open.
+
+- **Copying folders with many files:** 100 or more files on local drives are copied by a built-in engine, several at a time on SSDs. Copying 3,000 small files took 0.3 s instead of 5.4 s on a laptop with an SSD, and 1.7 s instead of 10.7 s in a 2-core virtual machine. One big file isn't faster. These copies can't be undone with Undo; delete the copy instead.
+- **Everything else:** moving, deleting, small copies, name conflicts, USB and network drives, cloud files, the right-click menu and Properties are handled by Windows itself, so you get the normal dialogs and your installed menu extensions.
+- **Tested:** keyboard shortcuts, drag and drop, 50,000-file folders, odd file names, long paths, bad and network paths, and crash recovery.
+- **Not tested yet:** real network shares, OneDrive, multiple monitors and many third-party menu extensions.
+- **Pinning it:** open a folder, right-click its taskbar button and choose **Pin to taskbar**. Then unpin the old File Explorer button.
+- **Turning it off:** run `files-off.cmd` and everything goes back to File Explorer.
+
+The source in `filemanager/` also contains an experimental replacement for the whole taskbar and Start menu (`quantos.exe` with no arguments). The builder doesn't use it: Settings and other built-in apps need File Explorer as the shell.
+
+Build it yourself:
+
+```powershell
+cd filemanager
+cargo build --release
+```
+
+## FAQ
+
+**Is this better than Atlas OS / Tiny11?** It has a different goal. Atlas focuses on gaming and latency. Tiny11 strips Windows down as far as it goes. QuantOS aims at low RAM use while keeping Windows 11 looking and working normally, with safe defaults.
+
+**Will I still get updates?** Yes, by default. Windows Update is untouched unless you choose `-Updates Manual`.
+
+**Does it work on PCs that don't meet Windows 11's requirements?** Setup is allowed to install without TPM 2.0, Secure Boot or a supported CPU. Microsoft doesn't support that configuration and may not offer feature updates on such PCs.
+
+**Is my data sent anywhere?** No. The script works offline on your own ISO and downloads nothing.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Provided as is, with no warranty: back up your data before installing any operating system.

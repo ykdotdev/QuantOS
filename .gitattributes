@@ -1,0 +1,2 @@
+# store files byte for byte: the Windows scripts need their CRLF line endings and BOMs
+* -text

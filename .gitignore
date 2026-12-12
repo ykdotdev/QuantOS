@@ -1,0 +1,7 @@
+target/
+*.iso
+*.wim
+*.esd
+*.log
+/quantos.exe
+dev/
