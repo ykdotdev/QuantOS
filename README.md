@@ -49,13 +49,11 @@ This is for many small files. One big file isn't faster. The file manager is off
 | RAM in use at idle | **1281 MB** | 1365 MB |
 | Running services | **60** | 68 |
 | Disk space used | **19.1 GB** | 21.6 GB |
-| Copy one 1 GB file | 681 MB/s | 685 MB/s |
-| Copy 3,000 small files (robocopy) | 678 ms | **634 ms** |
 | Start 50 programs | 536 ms | **507 ms** |
 | Create, read and delete 2,000 small files | 523 ms | **489 ms** |
 | CPU calculation loop | 3429 ms | **3295 ms** |
 
-QuantOS is lighter. Atlas is 4–7% quicker in four small speed tests, and large copies are a tie.
+QuantOS is lighter. Atlas is 4–7% quicker in three small speed tests. File copying isn't compared here, because both use Windows' own copying unless you turn on the QuantOS file manager.
 
 These are small samples from one laptop and its virtual machines, so your results will differ. Please share yours in an issue.
 
