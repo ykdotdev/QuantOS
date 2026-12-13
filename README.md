@@ -6,7 +6,9 @@ About **40% less RAM** at idle. Around **half the processes**. Copies folders fu
 
 *Measured on our own test machines, with Defender off and Edge removed for the RAM and process numbers. [See the full results](#results), including where Atlas OS wins.*
 
-QuantOS is a script that takes the **official Windows 11 ISO you download from Microsoft** and builds a slimmer version of it. It removes the preinstalled apps, ads, Copilot and Recall, and the background services most people never use. It keeps the normal Windows 11 look: Start, the taskbar, Settings, the Store, Edge and WebView2 all still work.
+QuantOS is a script that takes the **official Windows 11 ISO you download from Microsoft** and builds a slimmer version of it. It removes the preinstalled apps, Microsoft Edge, ads, Copilot and Recall, and the background services most people never use. It keeps the normal Windows 11 look: Start, the taskbar, Settings, the Store and WebView2 all still work.
+
+**Edge is removed by default, so a new install has no web browser until you add one.** Get one from the Microsoft Store, or run `winget install Mozilla.Firefox` in Terminal. To keep Edge, untick it under **Components** when you build.
 
 > **This project does not distribute Windows.** There is no ISO to download here. You bring your own official ISO, and you need a valid licence for the edition you install. QuantOS is not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft Corporation.
 
@@ -20,7 +22,7 @@ QuantOS is a script that takes the **official Windows 11 ISO you download from M
 | Processes | 132 | **69** |
 | Running services | 84 | **60** |
 
-The QuantOS build had Defender turned off, Edge removed and updates set to manual. Those are options, not the defaults, so the default build will use more than this. Stock Windows was measured once, QuantOS twice (averaged).
+The QuantOS build had Defender turned off, search indexing off and updates set to manual. Those are options, not the defaults, so the default build will use more than this. Edge was removed, as it is by default. Stock Windows was measured once, QuantOS twice (averaged).
 
 **Copying folders with many small files**, QuantOS file manager against Windows' own copying on the same PC:
 
@@ -97,9 +99,9 @@ Everything the window does is also available from an admin PowerShell:
 
 ## What changes
 
-**Removed:** Copilot, Recall, Widgets, Clipchamp, News, Weather, Solitaire, Xbox apps, Teams, new Outlook, Mail and Calendar, People, Phone Link, Dev Home, Feedback Hub, Get Help, Tips, Maps, Alarms, Camera, Sound Recorder, To Do, Sticky Notes, Power Automate, Family, Quick Assist, OneDrive setup, Internet Explorer mode, WordPad, Windows Media Player (legacy), handwriting and speech packs.
+**Removed:** Microsoft Edge, Copilot, Recall, Widgets, Clipchamp, News, Weather, Solitaire, Xbox apps, Teams, new Outlook, Mail and Calendar, People, Phone Link, Dev Home, Feedback Hub, Get Help, Tips, Maps, Alarms, Camera, Sound Recorder, To Do, Sticky Notes, Power Automate, Family, Quick Assist, OneDrive setup, Internet Explorer mode, WordPad, Windows Media Player (legacy), Windows Hello face sign-in, and the handwriting, speech and text-to-speech packs (Narrator needs the last one). You can keep any of these by unticking it in the builder.
 
-**Kept:** Start, taskbar, Settings, Microsoft Store, Edge, WebView2, Windows Terminal, Notepad, Calculator, Photos, Snipping Tool, winget, Windows Update and Windows Security (unless you choose otherwise).
+**Kept:** Start, taskbar, Settings, Microsoft Store, WebView2, Windows Terminal, Notepad, Calculator, Photos, Snipping Tool, winget, Windows Update and Windows Security (unless you choose otherwise).
 
 **Turned off:**
 - Ads, suggestions and "tips" in Start, Settings and the lock screen.
@@ -113,7 +115,7 @@ Everything the window does is also available from an admin PowerShell:
 **Changed:**
 - Svchost processes are grouped as on low-RAM PCs (about 40 fewer processes).
 - The system file cache is capped at 64 MB (files still stay cached in standby memory).
-- Edge doesn't run in the background.
+- If you keep Edge, it doesn't run in the background.
 - Printing and file sharing start only when needed.
 - Desktops (not laptops) get the High performance power plan and no hibernation.
 
