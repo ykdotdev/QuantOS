@@ -6,9 +6,9 @@ About **40% less RAM** at idle. Around **half the processes**. Copies thousands 
 
 *Measured on our own test machines, with Defender off and Edge removed for the RAM and process numbers. [See the full results](#results), including where Atlas OS wins.*
 
-<a href="docs/copy-test-full.mp4"><img src="docs/copy-test.gif" alt="Side-by-side recording of pasting the same 10,000 small files on one laptop. The QuantOS file manager finishes in 2.2 seconds, File Explorer in 49.2 seconds."></a>
+<a href="docs/copy-test-full.gif"><img src="docs/copy-test.gif" alt="Side-by-side recording of pasting the same 10,000 small files on one laptop. The QuantOS file manager finishes in 2.2 seconds, File Explorer in 49.2 seconds."></a>
 
-*Pasting 10,000 small files on the same laptop. The middle of File Explorer's copy plays at 8× speed, and the timers show real seconds. [Watch it all in real time](docs/copy-test-full.mp4).*
+*Pasting 10,000 small files on the same laptop. The middle of File Explorer's copy plays at 8× speed, and the timers show real seconds. [Watch it all in real time](docs/copy-test-full.gif).*
 
 QuantOS is a script that takes the **official Windows 11 ISO you download from Microsoft** and builds a slimmer version of it. It removes the preinstalled apps, Microsoft Edge, ads, Copilot and Recall, and the background services most people never use. It keeps the normal Windows 11 look: Start, the taskbar, Settings, the Store and WebView2 all still work.
 
