@@ -4,7 +4,7 @@
 
 About **40% less RAM** at idle. Around **half the processes**. Copies thousands of small files **about 20× faster** than File Explorer on our test laptop, with the optional file manager. Still looks and works like Windows 11.
 
-*Measured on our own test machines, with Defender off and Edge removed for the RAM and process numbers. [See the full results](#results), including where Atlas OS wins.*
+*Measured on our own test machines, with Defender off and Edge removed for the RAM and process numbers. [See the full results](#results).*
 
 <a href="docs/copy-test-full.gif"><img src="docs/copy-test.gif" alt="Side-by-side recording of pasting the same 10,000 small files on one laptop. The QuantOS file manager finishes in 2.2 seconds, File Explorer in 49.2 seconds."></a>
 
@@ -41,19 +41,6 @@ The QuantOS build had Defender turned off, search indexing off and updates set t
 The first row is File Explorer against the QuantOS file manager, timed from the paste to the last file, one run each. Three more runs each while recording the screen gave 49–51 s against 2.0–2.4 s. The other rows time only the copying itself, without the windows, so don't compare them with the first.
 
 This is for many small files. One big file isn't faster. The file manager is off by default: turn it on in the builder.
-
-**Against Atlas OS 0.6.2**, same Windows version and VM, two runs each. Both had Defender and Edge off and updates set to manual:
-
-| | QuantOS | Atlas |
-|---|---|---|
-| RAM in use at idle | **1281 MB** | 1365 MB |
-| Running services | **60** | 68 |
-| Disk space used | **19.1 GB** | 21.6 GB |
-| Start 50 programs | 536 ms | **507 ms** |
-| Create, read and delete 2,000 small files | 523 ms | **489 ms** |
-| CPU calculation loop | 3429 ms | **3295 ms** |
-
-QuantOS is lighter. Atlas is 4–7% quicker in three small speed tests. File copying isn't compared here, because both use Windows' own copying unless you turn on the QuantOS file manager.
 
 These are small samples from one laptop and its virtual machines, so your results will differ. Please share yours in an issue.
 
@@ -170,8 +157,6 @@ cargo build --release
 ```
 
 ## FAQ
-
-**Is this better than Atlas OS / Tiny11?** It has a different goal. Atlas focuses on gaming and latency. Tiny11 strips Windows down as far as it goes. QuantOS aims at low RAM use while keeping Windows 11 looking and working normally, with safe defaults.
 
 **Will I still get updates?** Yes, by default. Windows Update is untouched unless you choose `-Updates Manual`.
 
