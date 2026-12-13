@@ -1,6 +1,10 @@
 # QuantOS
 
-**A lighter Windows 11 for low-end PCs, that still looks and works like Windows 11.**
+**Windows 11, minus the bloat.**
+
+About **40% less RAM** at idle. Around **half the processes**. Copies folders full of small files **up to 18× faster** with the optional file manager. Still looks and works like Windows 11.
+
+*Measured on our own test machines, with Defender off and Edge removed for the RAM and process numbers. [See the full results](#results), including where Atlas OS wins.*
 
 QuantOS is a script that takes the **official Windows 11 ISO you download from Microsoft** and builds a slimmer version of it. It removes the preinstalled apps, ads, Copilot and Recall, and the background services most people never use. It keeps the normal Windows 11 look: Start, the taskbar, Settings, the Store, Edge and WebView2 all still work.
 
@@ -8,14 +12,43 @@ QuantOS is a script that takes the **official Windows 11 ISO you download from M
 
 ## Results
 
-Measured in a 4 GB VirtualBox VM, Windows 11 Pro, idle after sign-in:
+**Against stock Windows 11 Pro**, idle after sign-in, in a VirtualBox VM with 4 GB of RAM:
 
 | | Stock Windows 11 | QuantOS |
 |---|---|---|
-| RAM in use at idle | ~2.1 GB | ~1.2 GB |
-| Opening a folder (System32) | ~2 s (File Explorer) | ~0.2 s (optional QuantOS file manager) |
+| RAM in use | 2.1 GB | **1.25 GB** |
+| Processes | 132 | **69** |
+| Running services | 84 | **60** |
 
-These numbers come from one VM. Real hardware results will differ; please share yours in an issue.
+The QuantOS build had Defender turned off, Edge removed and updates set to manual. Those are options, not the defaults, so the default build will use more than this. Stock Windows was measured once, QuantOS twice (averaged).
+
+**Copying folders with many small files**, QuantOS file manager against Windows' own copying on the same PC:
+
+| | Windows | QuantOS file manager | |
+|---|---|---|---|
+| 3,000 files of 32 KB, laptop with an SSD | 5.4 s | **0.3 s** | 18× faster |
+| 10,000 files of 4 KB, laptop with an SSD | 17.9 s | **1.0 s** | 18× faster |
+| 3,000 files of 32 KB, virtual machine | 10.7 s | **1.7 s** | 6× faster |
+| 10,000 files of 4 KB, virtual machine | 35.4 s | **5.6 s** | 6× faster |
+
+This is for many small files. One big file isn't faster.
+
+**Against Atlas OS 0.6.2**, same Windows version and VM, two runs each. Both had Defender and Edge off and updates set to manual:
+
+| | QuantOS | Atlas |
+|---|---|---|
+| RAM in use at idle | **1281 MB** | 1365 MB |
+| Running services | **60** | 68 |
+| Disk space used | **19.1 GB** | 21.6 GB |
+| Copy one 1 GB file | 681 MB/s | 685 MB/s |
+| Copy 3,000 small files (robocopy) | 678 ms | **634 ms** |
+| Start 50 programs | 536 ms | **507 ms** |
+| Create, read and delete 2,000 small files | 523 ms | **489 ms** |
+| CPU calculation loop | 3429 ms | **3295 ms** |
+
+QuantOS is lighter. Atlas is 4–7% quicker in four small speed tests, and large copies are a tie.
+
+These are small samples from one laptop and its virtual machines, so your results will differ. Please share yours in an issue.
 
 ## How to use it
 
@@ -32,7 +65,7 @@ These numbers come from one VM. Real hardware results will differ; please share 
 5. Click **Build ISO**. It takes 20–40 minutes, with progress shown in the window. The slim ISO is saved next to the original as `<name>-slim.iso` unless you choose another place.
 6. Write it to a USB stick with [Rufus](https://rufus.ie) ("Standard Windows installation"; leave Rufus's own customisation options off), boot from it and install.
 
-Setup still asks which disk to install to: nothing is wiped without you choosing it. It creates a local account (default name `User`) with no password, and Windows makes you set a password at the first sign-in. No Microsoft account is needed. The first sign-in takes a minute longer while QuantOS finishes setting things up.
+Setup still asks which disk to install to: nothing is wiped without you choosing it. It creates a local account (default name `User`) with no password. No Microsoft account is needed. At the first sign-in a welcome screen shows the last setup steps, which take a minute or two, and then asks you to set a password. You can skip that and run `set-password.ps1` later, but until then anyone can open the PC.
 
 **Save settings...** on the Build page writes your choices to a file. Share it, or load it next time with **Load settings...**. The builder also reopens with your last choices.
 
@@ -95,13 +128,14 @@ Everything the window does is also available from an admin PowerShell:
 
 ## Changing things back
 
-Open **QuantOS Settings** from Start. It lists each change QuantOS made, shows whether it's on, and switches it between **Windows default** and **QuantOS** with one click: Defender, the Windows Security app, automatic updates, the policies that make Settings say "managed by your organization", problem reports, telemetry, trimmed services, low-memory tuning and search indexing. Some changes finish after a restart; it tells you when.
+Open **QuantOS Settings** from Start. It lists each change QuantOS made, shows whether it's on, and switches it between **Windows default** and **QuantOS** with one click: Defender, the Windows Security app, automatic updates, the policies that make Settings say "managed by your organization", problem reports, telemetry, trimmed services, low-memory tuning and search indexing. Some changes finish after a restart; it tells you when, and asks before restarting.
 
 The same folder, `C:\Program Files\QuantOS\Tools`, also has:
 
 | Tool | What it does |
 |---|---|
 | `quantos-settings.ps1` | QuantOS Settings itself. `-List` prints the current states. |
+| `set-password.ps1` | Set a password for your account, if you skipped it at the first sign-in. |
 | `slim-mem-undo.ps1` | Run as administrator. Puts back the services, scheduled tasks and memory settings, then restart. |
 | `updates-auto.cmd` / `updates-manual.cmd` | Switch Windows Update between automatic and manual. |
 | `files-on.cmd` / `files-off.cmd` | Turn the QuantOS file manager on or off for your account. |
@@ -110,11 +144,11 @@ Removed apps can be reinstalled from the Microsoft Store.
 
 ## The QuantOS file manager (beta)
 
-The file manager is an optional replacement for File Explorer windows, written in Rust. File Explorer still runs the taskbar, Start and desktop; only folder windows change. Folders, drives and Win+E open in it. It opens folders about 10× faster than File Explorer and uses about 4 MB of RAM when no windows are open.
+The file manager is an optional replacement for File Explorer windows, written in Rust. File Explorer still runs the taskbar, Start and desktop; only folder windows change. Folders, drives and Win+E open in it.
 
 - **Copying folders with many files:** 100 or more files on local drives are copied by a built-in engine, several at a time on SSDs. Copying 3,000 small files took 0.3 s instead of 5.4 s on a laptop with an SSD, and 1.7 s instead of 10.7 s in a 2-core virtual machine. One big file isn't faster. These copies can't be undone with Undo; delete the copy instead.
 - **Everything else:** moving, deleting, small copies, name conflicts, USB and network drives, cloud files, the right-click menu and Properties are handled by Windows itself, so you get the normal dialogs and your installed menu extensions.
-- **Tested:** keyboard shortcuts, drag and drop, 50,000-file folders, odd file names, long paths, bad and network paths, and crash recovery.
+- **Tested:** keyboard shortcuts, drag and drop, 50,000-file folders, odd file names, long paths, bad and network paths, and crash recovery. A stress test in a virtual machine (90 windows, then about 40,000 random key presses, clicks and right-clicks while files changed underneath) ran without a crash or a hang. It follows the Windows light/dark setting, contrast themes and text size. Screen readers are not supported yet: use File Explorer if you need one.
 - **Not tested yet:** real network shares, OneDrive, multiple monitors and many third-party menu extensions.
 - **Pinning it:** open a folder, right-click its taskbar button and choose **Pin to taskbar**. Then unpin the old File Explorer button.
 - **Turning it off:** run `files-off.cmd` and everything goes back to File Explorer.
@@ -140,4 +174,4 @@ cargo build --release
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Provided as is, with no warranty: back up your data before installing any operating system.
+MIT, see [LICENSE](LICENSE). The Geist fonts in `tools/ui/fonts` are by Vercel and basement.studio, under the [SIL Open Font License](tools/ui/fonts/OFL.txt). Provided as is, with no warranty: back up your data before installing any operating system.
