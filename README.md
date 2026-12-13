@@ -2,7 +2,7 @@
 
 **Windows 11, minus the bloat.**
 
-About **40% less RAM** at idle. Around **half the processes**. Copies folders full of small files **up to 18× faster** with the optional file manager. Still looks and works like Windows 11.
+About **40% less RAM** at idle. Around **half the processes**. Copies thousands of small files **about 20× faster** than File Explorer on our test laptop, with the optional file manager. Still looks and works like Windows 11.
 
 *Measured on our own test machines, with Defender off and Edge removed for the RAM and process numbers. [See the full results](#results), including where Atlas OS wins.*
 
@@ -28,12 +28,15 @@ The QuantOS build had Defender turned off, search indexing off and updates set t
 
 | | Windows | QuantOS file manager | |
 |---|---|---|---|
+| 10,000 files of 4 KB, pasted with Ctrl+V in each window, laptop with an SSD | 41.9 s | **2.0 s** | about 20× faster |
 | 3,000 files of 32 KB, laptop with an SSD | 5.4 s | **0.3 s** | 18× faster |
 | 10,000 files of 4 KB, laptop with an SSD | 17.9 s | **1.0 s** | 18× faster |
 | 3,000 files of 32 KB, virtual machine | 10.7 s | **1.7 s** | 6× faster |
 | 10,000 files of 4 KB, virtual machine | 35.4 s | **5.6 s** | 6× faster |
 
-This is for many small files. One big file isn't faster.
+The first row is File Explorer against the QuantOS file manager, timed from the paste to the last file, one run each. Three more runs each while recording the screen gave 49–51 s against 2.0–2.4 s. The other rows time only the copying itself, without the windows, so don't compare them with the first.
+
+This is for many small files. One big file isn't faster. The file manager is off by default: turn it on in the builder.
 
 **Against Atlas OS 0.6.2**, same Windows version and VM, two runs each. Both had Defender and Edge off and updates set to manual:
 
