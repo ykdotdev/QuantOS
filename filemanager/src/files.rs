@@ -284,6 +284,8 @@ pub struct Win {
     thumbs: HashMap<String, Option<IWICBitmap>>,
     cache: Vec<(String, Vec<Entry>)>,
     watch_id: u32,
+    /// when the folder started changing, while a refresh is waiting
+    changed: Option<std::time::Instant>,
     typeahead: (String, u32),
     crumb_hits: Vec<(f32, f32, Hit)>,
     focused: bool,
@@ -606,6 +608,7 @@ pub fn open(loc: Loc, select: Option<String>) {
             thumbs: HashMap::new(),
             cache: vec![],
             watch_id: 0,
+            changed: None,
             typeahead: (String::new(), 0),
             crumb_hits: vec![],
             focused: true,
@@ -3129,7 +3132,7 @@ fn on_loaded(w: &mut Win, gen: u64, items: Vec<Entry>) {
     w.cur = ti;
     {
         let t = &mut w.tabs[ti];
-        let keep_sel: Vec<String> = if t.keep { t.selected() } else { vec![] };
+        let keep_sel: std::collections::HashSet<String> = if t.keep { t.selected().into_iter().collect() } else { Default::default() };
         let focus_path = if t.keep { t.focus.and_then(|f| t.order.get(f)).map(|&i| t.items[i].path.clone()) } else { None };
         // keep icons we already resolved
         let mut old_icons: HashMap<String, (i32, u8)> = HashMap::new();
@@ -3154,7 +3157,7 @@ fn on_loaded(w: &mut Win, gen: u64, items: Vec<Entry>) {
         t.focus = t.focus.filter(|&f| f < n);
         t.anchor = t.anchor.filter(|&a| a < n);
         for (pos, &i) in t.order.iter().enumerate() {
-            if keep_sel.iter().any(|p| p == &t.items[i].path) {
+            if keep_sel.contains(&t.items[i].path) {
                 t.sel[i] = true;
             }
             if focus_path.as_deref() == Some(t.items[i].path.as_str()) {
@@ -4004,6 +4007,7 @@ unsafe fn proc_inner(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             match wp.0 {
                 TIMER_RELOAD => {
                     let _ = KillTimer(h, TIMER_RELOAD);
+                    w.changed = None;
                     reload(w);
                 }
                 TIMER_SEARCH => on_search_tick(w),
@@ -4053,7 +4057,30 @@ unsafe fn proc_inner(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             if !lock.is_invalid() {
                 let _ = SHChangeNotification_Unlock(lock);
             }
-            SetTimer(h, TIMER_RELOAD, 150, None);
+            // thousands of these can be queued at once: take them all, then refresh one time
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, h, fsx::WM_FS_CHANGED, fsx::WM_FS_CHANGED, PM_REMOVE).as_bool() {
+                let lock = SHChangeNotification_Lock(HANDLE(m.wParam.0 as _), m.lParam.0 as u32, None, None);
+                if !lock.is_invalid() {
+                    let _ = SHChangeNotification_Unlock(lock);
+                }
+            }
+            let Some(w) = win(h) else { return LRESULT(0) };
+            // wait for a quiet moment, but not forever: a long copy still shows its files as they arrive
+            let since = *w.changed.get_or_insert_with(std::time::Instant::now);
+            if since.elapsed().as_millis() > 1000 && !w.tabs[w.cur].loading {
+                let _ = KillTimer(h, TIMER_RELOAD);
+                w.changed = None;
+                reload(w);
+            } else {
+                SetTimer(h, TIMER_RELOAD, 150, None);
+            }
+            LRESULT(0)
+        }
+        crate::copy::WM_COPY_DONE => {
+            let _ = KillTimer(h, TIMER_RELOAD);
+            w.changed = None;
+            reload(w);
             LRESULT(0)
         }
         WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {

@@ -26,6 +26,8 @@ use windows::Win32::UI::Shell::PropertiesSystem::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// Posted to the window that asked for a copy when the files are there.
+pub const WM_COPY_DONE: u32 = WM_APP + 45;
 /// Posted to the window when a copy has to go through the Windows engine: LPARAM = Box<Request>.
 pub const WM_COPY_FALLBACK: u32 = WM_APP + 43;
 /// Sources, destination folder, and why this engine wouldn't do it.
@@ -307,7 +309,8 @@ fn shell_item(p: &Path) -> Option<IShellItem> {
 
 fn notify(job: &Job) {
     unsafe {
-        for (p, dir) in &job.tops {
+        // one message per item is only worth it for a few; for many, "this folder changed" says it all
+        for (p, dir) in job.tops.iter().filter(|_| job.tops.len() <= 50) {
             SHChangeNotify(if *dir { SHCNE_MKDIR } else { SHCNE_CREATE }, SHCNF_PATHW, Some(wide(&plain(p)).as_ptr() as *const _), None);
         }
         SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, Some(wide(&plain(&job.dest)).as_ptr() as *const _), None);
@@ -434,6 +437,9 @@ pub fn start(hwnd: HWND, paths: Vec<String>, dest: String, windows_engine: fn(HW
             Ok(job) => {
                 let ctl = Ctl::default();
                 let r = run_with_ui(&job, &ctl);
+                unsafe {
+                    let _ = PostMessageW(HWND(h as _), WM_COPY_DONE, WPARAM(0), LPARAM(0));
+                }
                 notify(&job);
                 if !r.failed.is_empty() && ctl.cancel.load(SeqCst) == 0 {
                     hand_over(&job, &r.failed);
