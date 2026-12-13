@@ -8,6 +8,21 @@ $cfg = Get-Content (Join-Path $here 'quantos.json') -Raw | ConvertFrom-Json
 function On($id) { if ($cfg -and $cfg.Tweaks) { [bool]$cfg.Tweaks.$id } else { $true } }
 function Ensure-Key($k) { if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null } }
 
+# The welcome screen covers this script's console: it shows the steps below, then asks for a password.
+# It runs from here at once, and again from RunOnce if it couldn't (it does nothing once it was finished).
+$pf = Join-Path $env:ProgramFiles 'QuantOS'
+New-Item -ItemType Directory -Force $pf | Out-Null
+Copy-Item (Join-Path $here 'Tools') $pf -Recurse -Force
+$state = Join-Path $here 'firstboot.state'
+function Show-Step([int]$n, [string]$text) { [IO.File]::WriteAllText($state, "$n|7|$text"); "step ${n}: $text" }
+$welcome = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$pf\Tools\welcome.ps1`""
+$ro = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+Ensure-Key $ro; Set-ItemProperty $ro QuantOSWelcome "powershell $welcome"
+Show-Step 1 'Getting ready'
+Start-Process powershell -WindowStyle Hidden -ArgumentList "$welcome -StateFile `"$state`" -SetupPid $PID"
+
+Show-Step 2 'Turning off tracking'
+
 if (On 'NoTelemetry') {
   $dc = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'
   Ensure-Key $dc; Set-ItemProperty $dc AllowTelemetry 0 -Type DWord
@@ -31,6 +46,7 @@ if (On 'NoTelemetry') {
   }
 }
 
+Show-Step 3 'Stopping services you don''t need'
 if (On 'TrimServices') {
   foreach ($s in 'MapsBroker', 'RetailDemo', 'lfsvc', 'Fax', 'XblAuthManager', 'XblGameSave', 'XboxNetApiSvc', 'XboxGipSvc',
     'PhoneSvc', 'SysMain', 'WpcMonSvc', 'TrkWks') {
@@ -53,6 +69,7 @@ if ((On 'DesktopPowerPlan') -and -not (Get-CimInstance Win32_Battery)) {
   'desktop: high performance plan, hibernation off'
 }
 if (On 'NoHibernation') { powercfg /hibernate off; 'hibernation off' }
+Show-Step 4 'Freeing disk space'
 if (On 'NoReservedStorage') {
   DISM /Online /Set-ReservedStorageState /State:Disabled
   if ($LASTEXITCODE -ne 0) {
@@ -64,6 +81,7 @@ if (On 'NoReservedStorage') {
 }
 if (On 'LightEffects') { fsutil behavior set disablelastaccess 1 | Out-Null; fsutil behavior set disable8dot3 1 | Out-Null }
 
+Show-Step 5 'Tidying the desktop'
 $u = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
 if (On 'CleanTaskbar') {
   # the offline value alone doesn't hide the search box on recent builds
@@ -89,6 +107,7 @@ if (On 'NoBackgroundApps') {
   Ensure-Key $ap; Set-ItemProperty $ap LetAppsRunInBackground 2 -Type DWord
 }
 
+Show-Step 6 'Tuning memory'
 if (On 'MemoryTweaks') {
   # Edge doesn't stay resident; Edge and WebView2 stay installed
   $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
@@ -102,17 +121,7 @@ if (On 'MemoryTweaks') {
   & (Join-Path $here 'slim-mem.ps1')
 }
 
-# user tools: undo scripts, update switches, file manager on/off
-$pf = Join-Path $env:ProgramFiles 'QuantOS'
-New-Item -ItemType Directory -Force $pf | Out-Null
-Copy-Item (Join-Path $here 'Tools') $pf -Recurse -Force
-# setup made the account without a password: ask for one when the desktop appears
-$acct = [ADSI]"WinNT://./$env:USERNAME,user"
-if ($acct.UserFlags.Value -band 0x20) {
-  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' QuantOSPassword `
-    "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$pf\Tools\set-password.ps1`""
-  'password prompt queued for the first desktop'
-}
+Show-Step 7 'Finishing up'
 # Start menu entry for QuantOS Settings (switch any QuantOS change back to the Windows default)
 $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\QuantOS Settings.lnk'
 $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
@@ -133,5 +142,6 @@ if (On 'CompactOS') {
   if (-not ((compact.exe /CompactOS:query) -match 'is in the Compact state')) { compact.exe /CompactOS:always | Select-Object -Last 3 }
 }
 
+[IO.File]::WriteAllText($state, 'done')
 "firstboot done $(Get-Date)"
 Stop-Transcript | Out-Null

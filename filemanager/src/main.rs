@@ -81,7 +81,7 @@ pub fn dpi_scale(hwnd: HWND) -> f32 {
     unsafe {
         let d = if hwnd.0.is_null() { 0 } else { GetDpiForWindow(hwnd) };
         let d = if d == 0 { GetDpiForSystem() } else { d };
-        d as f32 / 96.0
+        d as f32 / 96.0 * theme::text_scale()
     }
 }
 

@@ -414,6 +414,11 @@ try {
   $tools = Join-Path $scripts 'Tools'
   New-Item -ItemType Directory -Force $tools | Out-Null
   Copy-Item (Join-Path $here 'tools\*') $tools -Recurse -Force
+  # compiled here so the first sign-in screen opens sooner (it compiles wave.cs itself if this fails)
+  try {
+    Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $here 'tools\ui\wave.cs'))) -OutputAssembly (Join-Path $tools 'ui\wave.dll') `
+      -ReferencedAssemblies PresentationFramework, PresentationCore, WindowsBase, System.Xaml -ErrorAction Stop
+  } catch { Write-Warning "wave.dll not compiled: $_" }
   Copy-Item (Join-Path $here 'image\slim-mem.ps1') $tools -Force   # QuantOS Settings re-applies it from here
   if ($script:defenderDefaults) { $script:defenderDefaults | ConvertTo-Json | Set-Content (Join-Path $tools 'defender-defaults.json') }
   if ($exe) { Copy-Item $exe $scripts -Force; Copy-Item $exe $tools -Force }

@@ -209,7 +209,22 @@ impl Tab {
     }
 
     fn selected(&self) -> Vec<String> {
-        self.order.iter().filter(|&&i| self.sel.get(i).copied().unwrap_or(false)).map(|&i| self.items[i].path.clone()).collect()
+        self.order.iter().filter(|&&i| self.is_sel(i)).map(|&i| self.items[i].path.clone()).collect()
+    }
+
+    /// Index into `items` (and `sel`) of the entry at a position on screen. None when the position is
+    /// stale: the folder can change between drawing a row and clicking it, or while a menu is open.
+    fn at(&self, pos: usize) -> Option<usize> {
+        self.order.get(pos).copied().filter(|&i| i < self.items.len() && i < self.sel.len())
+    }
+
+    fn is_sel(&self, i: usize) -> bool {
+        i < self.items.len() && self.sel.get(i).copied().unwrap_or(false)
+    }
+
+    /// The focused position, if it's still there and selected.
+    fn focus_sel(&self) -> Option<usize> {
+        self.focus.filter(|&p| self.at(p).map_or(false, |i| self.sel[i]))
     }
 
     fn sel_count(&self) -> usize {
@@ -278,6 +293,24 @@ pub struct Win {
 }
 
 static mut WINS: Vec<Box<Win>> = Vec::new();
+const WM_LOOK: u32 = WM_APP + 44;
+/// Closed windows whose state may still be in use: menus, drags and file dialogs run their own message
+/// loop inside a handler, and the window can close meanwhile. Freed when its own last handler returns.
+static mut CLOSED: Vec<Box<Win>> = Vec::new();
+/// Windows whose handlers are running now, outermost first.
+static mut RUNNING: Vec<isize> = Vec::new();
+/// What the nested message loops are waiting for (only for the log).
+static mut WAITS: Vec<&'static str> = Vec::new();
+
+/// Run something that has its own message loop.
+pub fn waiting<T>(what: &'static str, f: impl FnOnce() -> T) -> T {
+    unsafe {
+        WAITS.push(what);
+        let r = f();
+        WAITS.pop();
+        r
+    }
+}
 static mut STANDALONE: bool = false;
 
 pub fn count() -> usize {
@@ -325,7 +358,30 @@ struct Pal {
 
 fn pal() -> Pal {
     let th = crate::theme();
-    if th.dark {
+    if th.hc.is_some() {
+        let mix = |a: f32| th.hc_mix(a).unwrap_or(col(0, 1.0));
+        Pal {
+            strip: mix(0.0),
+            row: mix(0.0),
+            body: mix(0.0),
+            line: mix(1.0),
+            crumb: mix(0.0),
+            input: mix(0.0),
+            sel: mix(0.35),
+            sel_hot: mix(0.42),
+            hot: mix(0.2),
+            sel_dim: mix(0.25),
+            group: mix(1.0),
+            btn_hot: mix(0.35),
+            btn_down: mix(0.25),
+            text: mix(1.0),
+            text2: mix(1.0),
+            text3: mix(1.0),
+            dis: mix(0.6),
+            accent: th.accent(),
+            dark: th.dark,
+        }
+    } else if th.dark {
         Pal {
             strip: col(0x202020, 1.0),
             row: col(0x2B2B2B, 1.0),
@@ -342,7 +398,7 @@ fn pal() -> Pal {
             btn_down: col(0xFFFFFF, 0.0419),
             text: col(0xFFFFFF, 1.0),
             text2: col(0xFFFFFF, 0.786),
-            text3: col(0xFFFFFF, 0.544),
+            text3: col(0xFFFFFF, 0.72),
             dis: col(0xFFFFFF, 0.3628),
             accent: th.accent(),
             dark: true,
@@ -364,7 +420,7 @@ fn pal() -> Pal {
             btn_down: col(0x000000, 0.0241),
             text: col(0x1A1A1A, 1.0),
             text2: col(0x5D5D5D, 1.0),
-            text3: col(0x8A8A8A, 1.0),
+            text3: col(0x5F5F5F, 1.0),
             dis: col(0x000000, 0.3614),
             accent: th.accent(),
             dark: false,
@@ -638,6 +694,9 @@ unsafe extern "system" fn host_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
 
 pub fn run_standalone(loc: Option<Loc>, sel: Option<String>) {
     unsafe {
+        crate::theme::FILES.store(true, std::sync::atomic::Ordering::Relaxed);
+        crate::theme::reload_text();
+        crate::reload_theme();
         STANDALONE = true;
         // later "--open" calls find this message-only window and hand their folder over to it,
         // so every folder opens in this one process
@@ -700,10 +759,16 @@ fn set_identity(h: HWND) {
             }
             let _ = store.Commit();
         }
-        let mut large = HICON::default();
-        let mut small = HICON::default();
-        let n = ExtractIconExW(w!("C:\\Windows\\explorer.exe"), 0, Some(&mut large), Some(&mut small), 1);
-        if n > 0 {
+        // one pair for every window: WM_SETICON doesn't take ownership, so a pair per window leaks
+        static mut ICONS: Option<(HICON, HICON)> = None;
+        if ICONS.is_none() {
+            let mut large = HICON::default();
+            let mut small = HICON::default();
+            if ExtractIconExW(w!("C:\\Windows\\explorer.exe"), 0, Some(&mut large), Some(&mut small), 1) > 0 {
+                ICONS = Some((large, small));
+            }
+        }
+        if let Some((large, small)) = ICONS {
             SendMessageW(h, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(large.0 as isize));
             SendMessageW(h, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(small.0 as isize));
         }
@@ -806,6 +871,25 @@ fn apply_edit_font(w: &mut Win) {
             let _ = DeleteObject(w.edit_brush);
         }
         w.edit_brush = CreateSolidBrush(colorref(p.input));
+    }
+}
+
+/// Outline of the address and search boxes.
+fn field_edge(p: &Pal) -> C {
+    crate::theme().hc_mix(1.0).unwrap_or(if p.dark { col(0xFFFFFF, 0.07) } else { col(0x000000, 0.06) })
+}
+
+/// Windows' colours, contrast theme or text size may have changed: redraw every window if so.
+fn check_look() {
+    let old = crate::theme();
+    crate::reload_theme();
+    let text = crate::theme::reload_text();
+    if text || crate::theme() != old {
+        unsafe {
+            for w in WINS.iter() {
+                let _ = PostMessageW(w.hwnd, WM_LOOK, WPARAM(0), LPARAM(0));
+            }
+        }
     }
 }
 
@@ -1137,6 +1221,7 @@ fn navigate(w: &mut Win, loc: Loc, push: bool) {
             Some(items) if !same => {
                 t.items = items;
                 t.sel = vec![false; t.items.len()];
+                t.order = (0..t.items.len()).collect(); // an empty folder isn't sorted below
                 t.loading = true;
             }
             _ => {
@@ -1300,6 +1385,9 @@ fn close_tab(w: &mut Win, i: usize) {
         }
         return;
     }
+    if i >= w.tabs.len() {
+        return; // the tab went away while its menu was open
+    }
     w.tabs.remove(i);
     if w.cur >= w.tabs.len() || w.cur > i {
         w.cur = w.cur.saturating_sub(1).min(w.tabs.len() - 1);
@@ -1387,6 +1475,17 @@ fn sort_tab(t: &mut Tab) {
 
 fn size(w: &Win) -> (f32, f32) {
     w.dims
+}
+
+/// The display scale, text size or colours changed.
+fn rescale(w: &mut Win) {
+    if let Some(c) = w.canvas.as_mut() {
+        c.resize();
+        c.forget_all();
+    }
+    update_dims(w);
+    apply_edit_font(w);
+    layout_now(w);
 }
 
 fn update_dims(w: &mut Win) {
@@ -1862,7 +1961,7 @@ fn draw_address(w: &mut Win, c: &mut Canvas, p: &Pal, cw: f32) {
     let a = addr_rect(w);
     let editing = w.edit_visible[E_ADDR];
     c.rrect(a[0], a[1], a[2], a[3], 4.0, if editing { p.input } else { p.crumb });
-    c.rrect_stroke(a[0] + 0.5, a[1] + 0.5, a[2] - 1.0, a[3] - 1.0, 4.0, if p.dark { col(0xFFFFFF, 0.07) } else { col(0x000000, 0.06) }, 1.0);
+    c.rrect_stroke(a[0] + 0.5, a[1] + 0.5, a[2] - 1.0, a[3] - 1.0, 4.0, field_edge(&p), 1.0);
     w.crumb_hits.clear();
     if editing {
         c.rect(a[0] + 1.0, a[1] + a[3] - 2.0, a[2] - 2.0, 2.0, p.accent);
@@ -1920,7 +2019,7 @@ fn draw_address(w: &mut Win, c: &mut Canvas, p: &Pal, cw: f32) {
     let s = search_rect(w);
     let sfocus = w.edit_visible[E_SEARCH] && unsafe { GetFocus() } == w.edits[E_SEARCH];
     c.rrect(s[0], s[1], s[2], s[3], 4.0, if sfocus || w.edit_visible[E_SEARCH] { p.input } else { p.crumb });
-    c.rrect_stroke(s[0] + 0.5, s[1] + 0.5, s[2] - 1.0, s[3] - 1.0, 4.0, if p.dark { col(0xFFFFFF, 0.07) } else { col(0x000000, 0.06) }, 1.0);
+    c.rrect_stroke(s[0] + 0.5, s[1] + 0.5, s[2] - 1.0, s[3] - 1.0, 4.0, field_edge(&p), 1.0);
     if sfocus {
         c.rect(s[0] + 1.0, s[1] + s[3] - 2.0, s[2] - 2.0, 2.0, p.accent);
     }
@@ -2086,7 +2185,7 @@ fn draw_content(w: &mut Win, c: &mut Canvas, p: &Pal) {
         if r[2] <= 0.0 {
             continue;
         }
-        let i = t.order[pos];
+        let Some(i) = t.at(pos) else { continue };
         draws.push((pos, i, [ox + r[0], oy + r[1], r[2], r[3]], section_view(t, pos)));
     }
     for (pos, i, r, view) in draws {
@@ -2299,7 +2398,7 @@ fn draw_pane(w: &mut Win, c: &mut Canvas, p: &Pal, cw: f32, ch: f32) {
     let x = cw - PANE_W;
     c.rect(x, TOP, 1.0, ch - TOP - STATUS_H, p.line);
     let t = &w.tabs[w.cur];
-    let sel: Vec<usize> = t.order.iter().copied().filter(|&i| t.sel[i]).collect();
+    let sel: Vec<usize> = t.order.iter().copied().filter(|&i| t.is_sel(i)).collect();
     let y = TOP + 24.0;
     if sel.len() == 1 {
         let e = t.items[sel[0]].clone();
@@ -2340,7 +2439,7 @@ fn draw_status(w: &mut Win, c: &mut Canvas, p: &Pal, cw: f32, ch: f32) {
     let mut s = format!("{} item{}", n, if n == 1 { "" } else { "s" });
     let k = t.sel_count();
     if k > 0 {
-        let bytes: u64 = t.order.iter().filter(|&&i| t.sel[i] && !t.items[i].dir).map(|&i| t.items[i].size).sum();
+        let bytes: u64 = t.order.iter().filter(|&&i| t.is_sel(i) && !t.items[i].dir).map(|&i| t.items[i].size).sum();
         s.push_str(&format!("     {} item{} selected", k, if k == 1 { "" } else { "s" }));
         if bytes > 0 {
             s.push_str(&format!("  {}", fsx::fmt_bytes(bytes)));
@@ -2377,7 +2476,7 @@ fn set_view(w: &mut Win, v: View) {
 
 fn open_pos(w: &mut Win, pos: usize, new_tab_: bool) {
     let t = &w.tabs[w.cur];
-    let Some(&i) = t.order.get(pos) else { return };
+    let Some(i) = t.at(pos) else { return };
     let e = t.items[i].clone();
     open_entry(w, &e, new_tab_);
 }
@@ -2406,7 +2505,7 @@ fn open_entry(w: &mut Win, e: &Entry, new_tab_: bool) {
 
 fn open_selection(w: &mut Win) {
     let t = &w.tabs[w.cur];
-    let items: Vec<Entry> = t.order.iter().filter(|&&i| t.sel[i]).map(|&i| t.items[i].clone()).collect();
+    let items: Vec<Entry> = t.order.iter().filter(|&&i| t.is_sel(i)).map(|&i| t.items[i].clone()).collect();
     if items.len() == 1 {
         open_entry(w, &items[0], false);
     } else {
@@ -2422,8 +2521,9 @@ fn open_selection(w: &mut Win) {
 
 fn begin_rename(w: &mut Win) {
     let t = &w.tabs[w.cur];
-    let Some(pos) = t.focus.filter(|&p| t.sel[t.order[p]]).or_else(|| t.order.iter().position(|&i| t.sel[i])) else { return };
-    let e = t.items[t.order[pos]].clone();
+    let Some(pos) = t.focus_sel().or_else(|| t.order.iter().position(|&i| t.is_sel(i))) else { return };
+    let Some(i) = t.at(pos) else { return };
+    let e = t.items[i].clone();
     if matches!(t.loc, Loc::ThisPc) {
         return;
     }
@@ -2688,7 +2788,7 @@ fn item_menu(w: &mut Win, pt: POINT) {
     if paths.is_empty() {
         return;
     }
-    let entries: Vec<Entry> = t.order.iter().filter(|&&i| t.sel[i]).map(|&i| t.items[i].clone()).collect();
+    let entries: Vec<Entry> = t.order.iter().filter(|&&i| t.is_sel(i)).map(|&i| t.items[i].clone()).collect();
     let single = entries.len() == 1;
     let all_dirs = entries.iter().all(|e| e.dir);
     let fs = std::path::Path::new(&paths[0]).exists();
@@ -2918,9 +3018,8 @@ fn all_wins() -> Vec<&'static mut Win> {
 
 fn select_only(t: &mut Tab, pos: usize) {
     t.clear_sel();
-    if let Some(&i) = t.order.get(pos) {
-        t.sel[i] = true;
-    }
+    let Some(i) = t.at(pos) else { return };
+    t.sel[i] = true;
     t.focus = Some(pos);
     t.anchor = Some(pos);
 }
@@ -2937,8 +3036,9 @@ fn move_focus(w: &mut Win, delta: i64, extend: bool) {
         let a = t.anchor.unwrap_or(next);
         t.clear_sel();
         for p in a.min(next)..=a.max(next) {
-            let i = t.order[p];
-            t.sel[i] = true;
+            if let Some(i) = t.at(p) {
+                t.sel[i] = true;
+            }
         }
         t.focus = Some(next);
     } else {
@@ -2955,7 +3055,7 @@ fn band_select(w: &mut Win) {
     let t = &mut w.tabs[w.cur];
     let base = &w.band_base;
     for (pos, r) in t.rects.iter().enumerate() {
-        let i = t.order[pos];
+        let Some(i) = t.at(pos) else { continue };
         let hitr = r[2] > 0.0 && r[0] < x1 && r[0] + r[2] > x0 && r[1] < y1 && r[1] + r[3] > y0;
         t.sel[i] = base.get(i).copied().unwrap_or(false) ^ hitr;
     }
@@ -2977,7 +3077,7 @@ fn typeahead(w: &mut Win, ch: char) {
     let start = if q.chars().count() == 1 { t.focus.map(|f| f + 1).unwrap_or(0) } else { t.focus.unwrap_or(0) };
     for k in 0..n {
         let pos = (start + k) % n;
-        if t.items[t.order[pos]].name.to_lowercase().starts_with(&q) {
+        if t.at(pos).map_or(false, |i| t.items[i].name.to_lowercase().starts_with(&q)) {
             let t = &mut w.tabs[w.cur];
             select_only(t, pos);
             ensure_visible(w, pos);
@@ -3000,14 +3100,14 @@ fn drop_resolve(h: HWND, pt: POINT) -> Option<String> {
     match hit(w, x, y) {
         Hit::Item(pos) => {
             let t = &w.tabs[w.cur];
-            let e = &t.items[t.order[pos]];
+            let e = &t.items[t.at(pos)?];
             if e.dir || matches!(e.ext.as_str(), ".zip" | ".exe" | ".lnk" | ".bat" | ".cmd") {
                 Some(e.path.clone())
             } else {
                 t.dir()
             }
         }
-        Hit::Nav(i) => match &w.nav[i].loc {
+        Hit::Nav(i) => match &w.nav.get(i)?.loc {
             Some(Loc::Dir(p)) => Some(p.clone()),
             Some(Loc::Shell(p)) => Some(p.clone()),
             _ => None,
@@ -3050,6 +3150,9 @@ fn on_loaded(w: &mut Win, gen: u64, items: Vec<Entry>) {
         t.sel = vec![false; t.items.len()];
         t.loading = false;
         sort_tab(t);
+        let n = t.order.len();
+        t.focus = t.focus.filter(|&f| f < n);
+        t.anchor = t.anchor.filter(|&a| a < n);
         for (pos, &i) in t.order.iter().enumerate() {
             if keep_sel.iter().any(|p| p == &t.items[i].path) {
                 t.sel[i] = true;
@@ -3237,7 +3340,7 @@ fn key_down(w: &mut Win, vk: VIRTUAL_KEY) -> bool {
 
 fn context_key(w: &mut Win) {
     let t = &w.tabs[w.cur];
-    let pos = t.focus.filter(|&p| t.sel[t.order[p]]);
+    let pos = t.focus_sel();
     let pt = match pos.and_then(|p| item_rect_client(w, p)) {
         Some(r) => client_to_screen(w, r[0] + 40.0, r[1] + r[3]),
         None => {
@@ -3301,7 +3404,7 @@ fn click(w: &mut Win, hit_: Hit, x: f32, y: f32, ctrl: bool, shift: bool) {
         Hit::Search => focus_search(w),
         Hit::Cmd(id) => cmd(w, id),
         Hit::Nav(i) => {
-            if let Some(l) = w.nav[i].loc.clone() {
+            if let Some(l) = w.nav.get(i).and_then(|n| n.loc.clone()) {
                 if ctrl {
                     new_tab(w, l, false);
                 } else {
@@ -3336,7 +3439,7 @@ fn click(w: &mut Win, hit_: Hit, x: f32, y: f32, ctrl: bool, shift: bool) {
         Hit::ViewBtn(k) => set_view(w, if k == 0 { View::Details } else { View::Large }),
         Hit::Item(pos) => {
             let t = &mut w.tabs[w.cur];
-            let i = t.order[pos];
+            let Some(i) = t.at(pos) else { return };
             let was_sel = t.sel[i];
             if shift {
                 let a = t.anchor.unwrap_or(pos);
@@ -3344,8 +3447,9 @@ fn click(w: &mut Win, hit_: Hit, x: f32, y: f32, ctrl: bool, shift: bool) {
                     t.clear_sel();
                 }
                 for p in a.min(pos)..=a.max(pos) {
-                    let ii = t.order[p];
-                    t.sel[ii] = true;
+                    if let Some(ii) = t.at(p) {
+                        t.sel[ii] = true;
+                    }
                 }
                 t.focus = Some(pos);
             } else if ctrl {
@@ -3362,7 +3466,7 @@ fn click(w: &mut Win, hit_: Hit, x: f32, y: f32, ctrl: bool, shift: bool) {
             let mut sp = POINT { x: (x * s) as i32, y: (y * s) as i32 };
             unsafe {
                 let _ = ClientToScreen(h, &mut sp);
-                if DragDetect(h, sp).as_bool() {
+                if waiting("dragdetect", || DragDetect(h, sp)).as_bool() {
                     let paths = w.tabs[w.cur].selected();
                     if !paths.is_empty() {
                         fsx::drag_out(h, &paths);
@@ -3475,9 +3579,31 @@ fn end_drag(w: &mut Win) {
     }
 }
 
+/// Windows throws away messages still queued for a window that is going: free what they carry.
+fn drain(h: HWND) {
+    unsafe {
+        let mut m = MSG::default();
+        while PeekMessageW(&mut m, h, fsx::WM_FS_DONE, fsx::WM_FS_DONE, PM_REMOVE).as_bool() {
+            drop(Box::from_raw(m.lParam.0 as *mut (Vec<Entry>, Option<String>)));
+        }
+        while PeekMessageW(&mut m, h, fsx::WM_FS_ICON, fsx::WM_FS_ICON, PM_REMOVE).as_bool() {
+            let r = Box::from_raw(m.lParam.0 as *mut fsx::IconRes);
+            if r.thumb != 0 {
+                let _ = DeleteObject(HBITMAP(r.thumb as _));
+            }
+        }
+        while PeekMessageW(&mut m, h, crate::copy::WM_COPY_FALLBACK, crate::copy::WM_COPY_FALLBACK, PM_REMOVE).as_bool() {
+            // the copy must still happen, just without this window as its owner
+            let b = Box::from_raw(m.lParam.0 as *mut crate::copy::Request);
+            fsx::shell_copy_move(HWND::default(), &b.0, &b.1, false);
+        }
+    }
+}
+
 fn destroy(h: HWND) {
     unsafe {
         let _ = RevokeDragDrop(h);
+        drain(h);
         if let Some(pos) = WINS.iter().position(|w| w.hwnd == h) {
             let w = WINS.remove(pos);
             fsx::unwatch(w.watch_id);
@@ -3488,7 +3614,8 @@ fn destroy(h: HWND) {
                 let _ = DeleteObject(w.edit_brush);
             }
             SetWindowLongPtrW(h, GWLP_USERDATA, 0);
-            drop(w);
+            CLOSED.push(w);
+            crate::log(&format!("files: closed; open {} kept {} waits {:?}", WINS.len(), CLOSED.len(), WAITS));
         }
         if WINS.is_empty() {
             fsx::release_caches();
@@ -3504,7 +3631,19 @@ fn destroy(h: HWND) {
 /// A bug in the file manager must never take the taskbar down with it: a panic closes
 /// just this window.
 unsafe extern "system" fn proc_(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| proc_inner(h, msg, wp, lp))) {
+    RUNNING.push(h.0 as isize);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| proc_inner(h, msg, wp, lp)));
+    RUNNING.pop();
+    if !CLOSED.is_empty() {
+        let (keep, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut CLOSED).into_iter().partition(|w| RUNNING.contains(&(w.hwnd.0 as isize)));
+        CLOSED = keep;
+        let any = !gone.is_empty();
+        drop(gone);
+        if any && WINS.is_empty() {
+            crate::trim_memory();
+        }
+    }
+    match r {
         Ok(r) => r,
         Err(_) => {
             crate::log(&format!("files: panic in message {:#x}; closing window", msg));
@@ -3627,19 +3766,20 @@ unsafe fn proc_inner(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         WM_DPICHANGED => {
             let r = &*(lp.0 as *const RECT);
             let _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-            if let Some(c) = w.canvas.as_mut() {
-                c.resize();
-                c.forget_all();
-            }
-            update_dims(w);
-            apply_edit_font(w);
-            layout_now(w);
+            rescale(w);
+            LRESULT(0)
+        }
+        WM_LOOK => {
+            rescale(w);
+            crate::invalidate(h);
             LRESULT(0)
         }
         WM_GETMINMAXINFO => {
             let mm = &mut *(lp.0 as *mut MINMAXINFO);
             let s = crate::dpi_scale(h);
-            mm.ptMinTrackSize = POINT { x: (340.0 * s) as i32, y: (260.0 * s) as i32 };
+            // with large text the smallest size could outgrow a small screen
+            let (sw, sh) = (GetSystemMetrics(SM_CXMAXIMIZED), GetSystemMetrics(SM_CYMAXIMIZED));
+            mm.ptMinTrackSize = POINT { x: ((340.0 * s) as i32).min(sw), y: ((260.0 * s) as i32).min(sh) };
             LRESULT(0)
         }
         WM_ACTIVATE => {
@@ -3734,7 +3874,7 @@ unsafe fn proc_inner(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 Hit::Tab(i) | Hit::TabClose(i) => close_tab(w, i),
                 Hit::Item(pos) => open_pos(w, pos, true),
                 Hit::Nav(i) => {
-                    if let Some(l) = w.nav[i].loc.clone() {
+                    if let Some(l) = w.nav.get(i).and_then(|n| n.loc.clone()) {
                         new_tab(w, l, false);
                     }
                 }
@@ -3757,7 +3897,7 @@ unsafe fn proc_inner(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             match hit(w, x, y) {
                 Hit::Item(pos) => {
                     let t = &mut w.tabs[w.cur];
-                    let i = t.order[pos];
+                    let Some(i) = t.at(pos) else { return LRESULT(0) };
                     if !t.sel[i] {
                         select_only(t, pos);
                     }
@@ -3778,13 +3918,13 @@ unsafe fn proc_inner(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                     match menu::show(h, items, Place::Point(sp.x, sp.y)) {
                         1 => new_tab(w, Loc::Home, true),
                         2 => close_tab(w, i),
-                        3 => {
+                        3 if i < w.tabs.len() => {
                             let keep = w.tabs.remove(i);
                             w.tabs.clear();
                             w.tabs.push(keep);
                             switch_tab(w, 0);
                         }
-                        4 => {
+                        4 if i < w.tabs.len() => {
                             let l = w.tabs[i].loc.clone();
                             open(l, None);
                         }
@@ -3916,12 +4056,8 @@ unsafe fn proc_inner(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             SetTimer(h, TIMER_RELOAD, 150, None);
             LRESULT(0)
         }
-        WM_SETTINGCHANGE => {
-            let what = if lp.0 != 0 { PCWSTR(lp.0 as *const u16).to_string().unwrap_or_default() } else { String::new() };
-            if what == "ImmersiveColorSet" {
-                apply_edit_font(w);
-                crate::invalidate(h);
-            }
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {
+            check_look();
             LRESULT(0)
         }
         WM_CLOSE => {

@@ -104,7 +104,7 @@
     @{ Id = 'NoBackgroundApps'; Group = 'Performance'; Default = $true;  Name = 'Stop Store apps running in the background'; Info = 'Apps still work when open; some stop showing live notifications.' }
     @{ Id = 'NoGameDVR';        Group = 'Performance'; Default = $true;  Name = 'Turn off Game DVR recording';       Info = '' }
     @{ Id = 'TrimServices';     Group = 'Performance'; Default = $true;  Name = 'Turn off unneeded services';        Info = 'Xbox, maps, fax, phone, SysMain and diagnostics services.' }
-    @{ Id = 'MemoryTweaks';     Group = 'Performance'; Default = $true;  Name = 'Low-memory tuning';                 Info = 'Groups svchost processes, caps the file cache, trims telemetry loggers and more. Saves the most RAM. QuantOS Settings switches it back.' }
+    @{ Id = 'MemoryTweaks';     Group = 'Performance'; Default = $true;  Name = 'Low-memory tuning';                 Info = 'Runs Windows services together, limits the file cache and stops background logging. Saves the most memory. QuantOS Settings switches it back.' }
     @{ Id = 'NoReservedStorage';Group = 'Performance'; Default = $true;  Name = 'Free reserved storage (~7 GB)';     Info = 'Windows keeps this space for updates; big updates may then need you to free space.' }
     @{ Id = 'DesktopPowerPlan'; Group = 'Performance'; Default = $true;  Name = 'High performance power on desktops'; Info = 'Only on PCs without a battery. Laptops keep their power plan and hibernation.' }
     @{ Id = 'CleanupImage';     Group = 'Image';       Default = $true;  Name = 'Shrink the image (slower build)';   Info = 'Removes superseded components: a smaller install, but adds 10-30 minutes to the build.' }

@@ -11,6 +11,7 @@ function Show-Error($msg) { [System.Windows.MessageBox]::Show($msg, 'QuantOS Bui
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin -and -not $NoElevationCheck) { Show-Error 'Please start QuantOS Builder with Build.cmd: it needs administrator rights.'; exit 1 }
 
+try { . (Join-Path $here 'tools\ui\theme.ps1') } catch { Show-Error "Could not load the window style (tools\ui):`n$_"; exit 1 }
 $catalog = Import-PowerShellDataFile (Join-Path $here 'catalog.psd1')
 $oscdimg = @(
   "${env:ProgramFiles(x86)}\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe",
@@ -18,66 +19,40 @@ $oscdimg = @(
   (Join-Path $here 'oscdimg.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
 $haveExe = [bool](@((Join-Path $here 'quantos.exe'), (Join-Path $here 'filemanager\target\release\quantos.exe')) | Where-Object { Test-Path $_ })
 
-[xml]$xaml = @'
+$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="QuantOS Builder" Width="1000" Height="720" MinWidth="820" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="#F3F3F3" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+        Title="QuantOS Builder" Width="1080" Height="780" MinWidth="880" MinHeight="580"
+        WindowStartupLocation="CenterScreen" Background="@canvas@" Foreground="@ink@" FontFamily="@font@" FontSize="14.5" UseLayoutRounding="True">
   <Window.Resources>
-    <Style TargetType="Button">
-      <Setter Property="Padding" Value="16,6"/>
-      <Setter Property="Margin" Value="0,0,8,0"/>
-      <Setter Property="Background" Value="White"/>
-      <Setter Property="BorderBrush" Value="#D0D0D0"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Accent" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="#0067C0"/>
-      <Setter Property="BorderBrush" Value="#005BA8"/>
-      <Setter Property="Foreground" Value="White"/>
-    </Style>
-    <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,5,12,5"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
-    <Style TargetType="RadioButton"><Setter Property="Margin" Value="0,5,0,2"/></Style>
-    <Style TargetType="TextBox"><Setter Property="Padding" Value="6,4"/><Setter Property="BorderBrush" Value="#C8C8C8"/></Style>
-    <Style x:Key="Card" TargetType="Border">
-      <Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="BorderBrush" Value="#E5E5E5"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="18,14"/><Setter Property="Margin" Value="0,0,0,12"/>
-    </Style>
-    <Style x:Key="H" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
-    <Style x:Key="Note" TargetType="TextBlock"><Setter Property="Foreground" Value="#5C5C5C"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="12.5"/></Style>
+<!--styles-->
   </Window.Resources>
-  <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
-    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid Background="@canvas@">
+    <Border x:Name="Wave"/>
+    <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="SideCol" Width="252"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
-    <StackPanel Grid.RowSpan="2" Margin="12,16,4,12">
-      <TextBlock Text="QuantOS Builder" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,2"/>
-      <TextBlock Text="A lighter Windows 11 from your own ISO" Foreground="#5C5C5C" FontSize="12" Margin="10,0,0,16" TextWrapping="Wrap"/>
-      <ListBox x:Name="Nav" BorderThickness="0" Background="Transparent" FontSize="14">
+    <DockPanel x:Name="Side" Grid.RowSpan="3" Margin="20,20,12,20">
+      <StackPanel x:Name="Logo" HorizontalAlignment="Left" DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,0,26">
+        <!--mark 32-->
+        <TextBlock Text="QuantOS" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
+      </StackPanel>
+      <TextBlock x:Name="Legal" HorizontalAlignment="Left" DockPanel.Dock="Bottom" Margin="12,12,6,0" Style="{StaticResource Note}" FontSize="12" LineHeight="17" Text="Not affiliated with Microsoft. You need a valid licence for the Windows edition you install."/>
+      <ListBox x:Name="Nav" BorderThickness="0" Background="Transparent" Foreground="@ink2@" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Steps">
+        <ListBox.Template><ControlTemplate TargetType="ListBox"><ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ListBox.Template>
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="10,8"/><Setter Property="Margin" Value="0,1"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusPill}"/>
+            <Setter Property="Padding" Value="14,0"/><Setter Property="Margin" Value="4,2"/><Setter Property="MinHeight" Value="38"/><Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
               <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                  <Border x:Name="b" CornerRadius="5" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter/></Border>
+                  <Border x:Name="b" CornerRadius="19" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter VerticalAlignment="Center" Margin="0,6"><ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources></ContentPresenter></Border>
                   <ControlTemplate.Triggers>
-                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#E6E6E6"/></Trigger>
-                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#EDEDED"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="@sunken@"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="@ink@"/><Setter Property="Foreground" Value="@on@"/><Setter Property="FontWeight" Value="Medium"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.5"/></Trigger>
                   </ControlTemplate.Triggers>
                 </ControlTemplate>
               </Setter.Value>
@@ -93,103 +68,95 @@ $haveExe = [bool](@((Join-Path $here 'quantos.exe'), (Join-Path $here 'filemanag
         <ListBoxItem Content="Setup and extras"/>
         <ListBoxItem Content="Build"/>
       </ListBox>
-      <TextBlock Margin="10,20,6,0" Style="{StaticResource Note}" Text="Not affiliated with Microsoft. You need a valid licence for the Windows edition you install."/>
+    </DockPanel>
+
+    <StackPanel Grid.Column="1" Margin="20,34,36,20">
+      <TextBlock x:Name="Heading" HorizontalAlignment="Left" FontSize="40" FontWeight="Medium" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
+      <TextBlock x:Name="Lede" FontSize="15.5" Foreground="@ink2@" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" Margin="2,8,0,0"/>
     </StackPanel>
 
-    <Grid Grid.Column="1" Margin="8,16,20,0">
+    <Grid Grid.Row="1" Grid.Column="1" Margin="20,0,24,0">
       <!-- 0: image -->
       <ScrollViewer x:Name="Page0" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Text="Windows image" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <StackPanel Margin="0,0,12,0">
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Style="{StaticResource H}" Text="Official Windows 11 ISO"/>
-              <TextBlock Style="{StaticResource Note}" Text="Download it from microsoft.com/software-download/windows11 (64-bit). The original is never changed." Margin="0,0,0,8"/>
+              <TextBlock Style="{StaticResource Note}" Text="Download it from microsoft.com/software-download/windows11 (64-bit). The original is never changed." Margin="0,0,0,12"/>
               <DockPanel>
-                <Button x:Name="BrowseIso" DockPanel.Dock="Right" Content="Browse..." Margin="8,0,0,0"/>
-                <TextBox x:Name="IsoPath" IsReadOnly="True"/>
+                <Button x:Name="BrowseIso" DockPanel.Dock="Right" Content="Choose ISO&#x2026;" Margin="10,0,0,0"/>
+                <TextBox x:Name="IsoPath" IsReadOnly="True" AutomationProperties.Name="Windows 11 ISO"/>
               </DockPanel>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Style="{StaticResource H}" Text="Edition"/>
-              <TextBlock Style="{StaticResource Note}" Text="Pick the edition your PC is licensed for. Most laptops come with Home." Margin="0,0,0,8"/>
-              <ComboBox x:Name="Edition" Padding="6,4"/>
-              <TextBlock x:Name="EditionInfo" Style="{StaticResource Note}" Margin="0,6,0,0"/>
+              <TextBlock Style="{StaticResource Note}" Text="Pick the edition your PC is licensed for. Most laptops come with Home." Margin="0,0,0,12"/>
+              <ComboBox x:Name="Edition" AutomationProperties.Name="Edition"/>
+              <TextBlock x:Name="EditionInfo" Style="{StaticResource Note}" Margin="2,8,0,0" Text="The editions appear once you choose an ISO."/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Style="{StaticResource H}" Text="Save the new ISO as"/>
-              <DockPanel>
-                <Button x:Name="BrowseOut" DockPanel.Dock="Right" Content="Change..." Margin="8,0,0,0"/>
-                <TextBox x:Name="OutPath"/>
+              <DockPanel Margin="0,6,0,0">
+                <Button x:Name="BrowseOut" DockPanel.Dock="Right" Content="Change&#x2026;" Margin="10,0,0,0"/>
+                <TextBox x:Name="OutPath" AutomationProperties.Name="Save the new ISO as"/>
               </DockPanel>
             </StackPanel>
           </Border>
-          <Border x:Name="AdkCard" Style="{StaticResource Card}" Background="#FFF4CE" BorderBrush="#F2D88C">
+          <Border x:Name="AdkCard" Style="{StaticResource Card}" Background="@amberwash@" BorderBrush="@amber@">
             <StackPanel>
               <TextBlock Style="{StaticResource H}" Text="One more thing to install"/>
-              <TextBlock Style="{StaticResource Note}" Foreground="#3B3B3B">Writing the ISO needs Microsoft's free oscdimg tool. Install the Windows ADK and tick only "Deployment Tools", then reopen the builder.</TextBlock>
-              <Button x:Name="AdkLink" Content="Open the ADK download page" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+              <TextBlock Style="{StaticResource Note}" Foreground="@ink2@">Writing the ISO needs Microsoft's free oscdimg tool. Install the Windows ADK and tick only "Deployment Tools", then reopen the builder.</TextBlock>
+              <Button x:Name="AdkLink" Content="Open the ADK download page" HorizontalAlignment="Left" Margin="0,14,0,0"/>
             </StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
 
       <!-- 1: apps -->
-      <DockPanel x:Name="Page1" Visibility="Collapsed">
-        <StackPanel DockPanel.Dock="Top">
-          <TextBlock Text="Apps" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock Style="{StaticResource Note}" Margin="0,4,0,10" Text="Ticked apps are removed from the ISO. Most can be reinstalled later from the Microsoft Store."/>
-          <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-            <Button x:Name="AppsDefault" Content="Recommended"/><Button x:Name="AppsAll" Content="Tick all"/><Button x:Name="AppsNone" Content="Untick all"/>
-          </StackPanel>
+      <DockPanel x:Name="Page1" Visibility="Collapsed" Margin="0,0,12,0">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="AppsDefault" Content="Recommended"/><Button x:Name="AppsAll" Content="Tick all"/><Button x:Name="AppsNone" Content="Untick all"/>
         </StackPanel>
-        <Border Style="{StaticResource Card}"><ScrollViewer VerticalScrollBarVisibility="Auto"><UniformGrid x:Name="AppsGrid" Columns="2"/></ScrollViewer></Border>
+        <Border Style="{StaticResource Card}" Padding="24,14,10,14"><ScrollViewer VerticalScrollBarVisibility="Auto"><UniformGrid x:Name="AppsGrid" Columns="2" VerticalAlignment="Top"/></ScrollViewer></Border>
       </DockPanel>
 
       <!-- 2: components -->
-      <DockPanel x:Name="Page2" Visibility="Collapsed">
-        <StackPanel DockPanel.Dock="Top">
-          <TextBlock Text="Components" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock Style="{StaticResource Note}" Margin="0,4,0,10" Text="Optional Windows parts. Ticked ones are removed; most can be added back in Settings > System > Optional features."/>
-          <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-            <Button x:Name="CompDefault" Content="Recommended"/><Button x:Name="CompNone" Content="Untick all"/>
-          </StackPanel>
+      <DockPanel x:Name="Page2" Visibility="Collapsed" Margin="0,0,12,0">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="CompDefault" Content="Recommended"/><Button x:Name="CompNone" Content="Untick all"/>
         </StackPanel>
-        <Border Style="{StaticResource Card}"><ScrollViewer VerticalScrollBarVisibility="Auto"><UniformGrid x:Name="CompGrid" Columns="2"/></ScrollViewer></Border>
+        <Border Style="{StaticResource Card}" Padding="24,14,10,14"><ScrollViewer VerticalScrollBarVisibility="Auto"><UniformGrid x:Name="CompGrid" Columns="2" VerticalAlignment="Top"/></ScrollViewer></Border>
       </DockPanel>
 
       <!-- 3: privacy -->
       <ScrollViewer x:Name="Page3" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Text="Privacy" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
-          <Border Style="{StaticResource Card}"><StackPanel x:Name="PrivacyPanel"/></Border>
+        <StackPanel Margin="0,0,12,0">
+          <Border Style="{StaticResource Card}" Padding="24,10"><StackPanel x:Name="PrivacyPanel"/></Border>
         </StackPanel>
       </ScrollViewer>
 
       <!-- 4: performance and desktop -->
       <ScrollViewer x:Name="Page4" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Text="Performance and desktop" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
-          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Style="{StaticResource H}" Text="Performance"/><StackPanel x:Name="PerfPanel"/></StackPanel></Border>
-          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Style="{StaticResource H}" Text="Desktop"/><StackPanel x:Name="DesktopPanel"/></StackPanel></Border>
-          <Border Style="{StaticResource Card}"><StackPanel><TextBlock Style="{StaticResource H}" Text="Disk space"/><StackPanel x:Name="ImagePanel"/></StackPanel></Border>
+        <StackPanel Margin="0,0,12,0">
+          <Border Style="{StaticResource Card}" Padding="24,18,24,10"><StackPanel><TextBlock Style="{StaticResource H}" Text="Performance"/><StackPanel x:Name="PerfPanel"/></StackPanel></Border>
+          <Border Style="{StaticResource Card}" Padding="24,18,24,10"><StackPanel><TextBlock Style="{StaticResource H}" Text="Desktop"/><StackPanel x:Name="DesktopPanel"/></StackPanel></Border>
+          <Border Style="{StaticResource Card}" Padding="24,18,24,10"><StackPanel><TextBlock Style="{StaticResource H}" Text="Disk space"/><StackPanel x:Name="ImagePanel"/></StackPanel></Border>
         </StackPanel>
       </ScrollViewer>
 
       <!-- 5: security and updates -->
       <ScrollViewer x:Name="Page5" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Text="Security and updates" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <StackPanel Margin="0,0,12,0">
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Style="{StaticResource H}" Text="Windows Defender antivirus"/>
               <RadioButton x:Name="DefKeep" GroupName="def" Content="Keep it on (recommended)" IsChecked="True"/>
               <RadioButton x:Name="DefOff" GroupName="def" Content="Turn it off"/>
-              <TextBlock Style="{StaticResource Note}" Foreground="#A4262C" Margin="24,2,0,0" Text="Off means NO antivirus at all. QuantOS Settings (in Start) can switch it back on later. Saves memory and speeds up file-heavy work. Only for people who know what they run."/>
+              <TextBlock x:Name="DefNote" Style="{StaticResource Note}" Margin="34,2,0,0" Text="Off leaves the PC with no antivirus at all. It saves memory and speeds up work with many files. QuantOS Settings (in Start) can switch it back on later."/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
@@ -197,7 +164,7 @@ $haveExe = [bool](@((Join-Path $here 'quantos.exe'), (Join-Path $here 'filemanag
               <TextBlock Style="{StaticResource H}" Text="Windows Update"/>
               <RadioButton x:Name="UpdAuto" GroupName="upd" Content="Automatic (recommended)" IsChecked="True"/>
               <RadioButton x:Name="UpdManual" GroupName="upd" Content="Manual: only when I click Check for updates"/>
-              <TextBlock Style="{StaticResource Note}" Margin="24,2,0,0" Text="With manual updates, security fixes stop arriving unless you check yourself. You can switch later with the tools in C:\Program Files\QuantOS\Tools."/>
+              <TextBlock Style="{StaticResource Note}" Margin="34,2,0,0" Text="With manual updates, security fixes stop arriving unless you check yourself. You can switch later in QuantOS Settings."/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
@@ -213,70 +180,80 @@ $haveExe = [bool](@((Join-Path $here 'quantos.exe'), (Join-Path $here 'filemanag
 
       <!-- 6: setup and extras -->
       <ScrollViewer x:Name="Page6" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Text="Setup and extras" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <StackPanel Margin="0,0,12,0">
           <Border Style="{StaticResource Card}">
             <StackPanel>
-              <TextBlock Style="{StaticResource H}" Text="Your account"/>
-              <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Setup creates this local account (no Microsoft account needed). You choose its password at the first sign-in."/>
-              <TextBox x:Name="UserName" Width="260" HorizontalAlignment="Left" Text="User"/>
+              <TextBlock Style="{StaticResource H}" Text="Your account name"/>
+              <TextBlock Style="{StaticResource Note}" Margin="0,0,0,12" Text="Setup creates this local account (no Microsoft account needed). You choose its password at the first sign-in."/>
+              <TextBox x:Name="UserName" Width="280" HorizontalAlignment="Left" Text="User" AutomationProperties.Name="Account name"/>
+              <TextBlock x:Name="UserErr" Style="{StaticResource Warn}" Margin="2,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Text="Use letters, digits, dots, hyphens or underscores: up to 20 characters, starting with a letter or digit."/>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource Card}">
-            <StackPanel>
-              <TextBlock Style="{StaticResource H}" Text="Older PCs"/>
-              <CheckBox x:Name="HwBypass" IsChecked="True" Content="Install on PCs without TPM 2.0, Secure Boot or a supported CPU"/>
-              <TextBlock Style="{StaticResource Note}" Margin="24,0,0,0" Text="Microsoft doesn't support Windows 11 on such PCs and may not offer them feature updates."/>
-            </StackPanel>
+          <Border Style="{StaticResource Card}" Padding="24,12">
+            <CheckBox x:Name="HwBypass" Style="{StaticResource Switch}" IsChecked="True" AutomationProperties.Name="Install on older PCs">
+              <StackPanel><TextBlock Style="{StaticResource H}" Margin="0,0,0,3" Text="Install on older PCs"/>
+              <TextBlock Style="{StaticResource Note}" Text="Skips the TPM 2.0, Secure Boot and processor checks. Microsoft doesn't support Windows 11 on such PCs and may not offer them feature updates."/></StackPanel>
+            </CheckBox>
           </Border>
-          <Border Style="{StaticResource Card}">
-            <StackPanel>
-              <TextBlock Style="{StaticResource H}" Text="QuantOS file manager (beta)"/>
-              <CheckBox x:Name="FileMgr" Content="Open folders, drives and Win+E in the QuantOS file manager"/>
-              <TextBlock x:Name="FileMgrNote" Style="{StaticResource Note}" Margin="24,0,0,0" Text="About 10x faster than File Explorer and about 4 MB of RAM when idle. Copying, menus and Properties are Windows' own. Turn it off any time with files-off.cmd."/>
-            </StackPanel>
+          <Border Style="{StaticResource Card}" Padding="24,12">
+            <CheckBox x:Name="FileMgr" Style="{StaticResource Switch}" AutomationProperties.Name="QuantOS file manager (beta)">
+              <StackPanel><TextBlock Style="{StaticResource H}" Margin="0,0,0,3" Text="QuantOS file manager (beta)"/>
+              <TextBlock x:Name="FileMgrNote" Style="{StaticResource Note}" Text="Opens folders, drives and Win+E in place of File Explorer, and copies folders full of small files up to 18x faster. Menus and Properties are Windows' own. Turn it off any time with files-off.cmd."/></StackPanel>
+            </CheckBox>
           </Border>
         </StackPanel>
       </ScrollViewer>
 
       <!-- 7: build -->
-      <DockPanel x:Name="Page7" Visibility="Collapsed">
-        <StackPanel DockPanel.Dock="Top">
-          <TextBlock Text="Build" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
-          <Border Style="{StaticResource Card}">
+      <ScrollViewer x:Name="Page7" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}">
             <StackPanel>
-              <TextBlock x:Name="Summary" TextWrapping="Wrap" LineHeight="22"/>
-              <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                <Button x:Name="BuildBtn" Style="{StaticResource Accent}" Content="Build ISO"/>
-                <Button x:Name="CancelBtn" Content="Cancel build" IsEnabled="False"/>
-                <Button x:Name="OpenOut" Content="Open folder" Visibility="Collapsed"/>
-                <Button x:Name="SaveCfg" Content="Save settings..."/>
-                <Button x:Name="LoadCfg" Content="Load settings..."/>
-              </StackPanel>
-              <ProgressBar x:Name="Progress" Height="6" Margin="0,14,0,0" Maximum="9" Foreground="#0067C0" Background="#E6E6E6" BorderThickness="0"/>
-              <TextBlock x:Name="Status" Style="{StaticResource Note}" Margin="0,6,0,0" Text="Takes 20-40 minutes. Keep the PC awake."/>
+              <Grid x:Name="Summary"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions></Grid>
+              <ProgressBar x:Name="Progress" Margin="0,18,0,0" Maximum="9" Visibility="Collapsed" AutomationProperties.Name="Build progress"/>
+              <TextBlock x:Name="Status" Style="{StaticResource Note}" FontSize="14" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" Text="Takes 20&#x2013;40 minutes. Keep the PC awake."/>
+              <TextBlock x:Name="Problems" Style="{StaticResource Warn}" FontSize="14" Margin="0,12,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+              <WrapPanel x:Name="CfgButtons" Margin="0,16,0,0">
+                <Button x:Name="SaveCfg" Content="Save settings&#x2026;"/>
+                <Button x:Name="LoadCfg" Content="Load settings&#x2026;"/>
+              </WrapPanel>
             </StackPanel>
-          </Border>
-        </StackPanel>
-        <Border Style="{StaticResource Card}" Padding="2">
-          <TextBox x:Name="Log" IsReadOnly="True" BorderThickness="0" FontFamily="Cascadia Mono, Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
         </Border>
-      </DockPanel>
+        <Border x:Name="LogCard" Style="{StaticResource Card}" Padding="8,10" Height="300" Visibility="Collapsed">
+          <TextBox x:Name="Log" IsReadOnly="True" Background="Transparent" BorderBrush="Transparent" FontFamily="@mono@" FontSize="12" Foreground="@ink2@" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" AutomationProperties.Name="Build log"/>
+        </Border>
+      </StackPanel></ScrollViewer>
     </Grid>
 
-    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,20,16">
+    <StackPanel x:Name="Footer" Grid.Row="2" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,36,20">
       <Button x:Name="BackBtn" Content="Back"/>
-      <Button x:Name="NextBtn" Style="{StaticResource Accent}" Content="Next" Margin="0"/>
+      <Button x:Name="NextBtn" Style="{StaticResource Accent}" Content="Next  &#x2192;" AutomationProperties.Name="Next" Margin="0"/>
+      <Button x:Name="BuildBtn" Style="{StaticResource Accent}" Content="Build ISO" Margin="0" Visibility="Collapsed"/>
+      <Button x:Name="CancelBtn" Content="Stop build" Margin="0" Visibility="Collapsed"/>
+      <Button x:Name="OpenOut" Style="{StaticResource Accent}" Content="Open folder" Margin="0" Visibility="Collapsed"/>
     </StackPanel>
+    </Grid>
   </Grid>
 </Window>
 '@
 
 try {
-  $win = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
+  $win = New-UiWindow $xaml
+  $win.Height = [Math]::Min($win.Height, [Windows.SystemParameters]::WorkArea.Height)
 } catch { Show-Error "Could not open the builder window:`n$_"; exit 1 }
 $ui = @{}
-$xaml.SelectNodes('//*[@*[local-name()="Name"]]') | ForEach-Object { $n = $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml'); $ui[$n] = $win.FindName($n) }
+[regex]::Matches($xaml, 'x:Name="(\w+)"') | ForEach-Object { $n = $_.Groups[1].Value; $c = $win.FindName($n); if ($c) { $ui[$n] = $c } }
+foreach ($n in 'Logo', 'Nav', 'Legal', 'Heading', 'Lede', 'Footer') { $win.Tag.Quiet.Add($ui[$n]) }
+foreach ($k in 0..7) { $c = $ui["Page$k"]; $win.Tag.Quiet.Add($(if ($c -is [System.Windows.Controls.ScrollViewer]) { $c.Content } else { $c })) }
+$win.TaskbarItemInfo = New-Object System.Windows.Shell.TaskbarItemInfo
+# large text: wider step list, one column of checkboxes. The step list makes room when the window is too narrow.
+$sideWidth = 252 * [Math]::Min($script:uiText, 1.4)
+if ($script:uiText -gt 1.4) { $ui.AppsGrid.Columns = 1; $ui.CompGrid.Columns = 1 }
+$win.Add_SizeChanged({
+  $show = $win.ActualWidth -ge $sideWidth + 560 * [Math]::Min($script:uiText, 1.4)
+  $ui.Side.Visibility = if ($show) { 'Visible' } else { 'Collapsed' }
+  $ui.SideCol.Width = New-Object System.Windows.GridLength $(if ($show) { $sideWidth } else { 16 })
+  $win.Tag.Refresh()
+})
 
 # ---------- checkboxes from the catalog ----------
 $appBoxes = @{}; $compBoxes = @{}; $tweakBoxes = @{}
@@ -290,13 +267,17 @@ foreach ($c in $catalog.Components) {
 }
 $panelFor = @{ Privacy = $ui.PrivacyPanel; Performance = $ui.PerfPanel; Desktop = $ui.DesktopPanel; Image = $ui.ImagePanel }
 foreach ($t in $catalog.Tweaks) {
-  $cb = New-Object System.Windows.Controls.CheckBox -Property @{ Content = $t.Name; IsChecked = [bool]$t.Default; FontWeight = 'SemiBold' }
-  $panelFor[$t.Group].Children.Add($cb) | Out-Null
+  # one row per setting: name and explanation on the left, switch on the right
+  $text = New-Object System.Windows.Controls.StackPanel
+  $text.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $t.Name; FontWeight = 'Medium'; TextWrapping = 'Wrap' })) | Out-Null
   if ($t.Info) {
-    $tb = New-Object System.Windows.Controls.TextBlock -Property @{ Text = $t.Info; TextWrapping = 'Wrap'; Margin = '24,0,0,8'; FontSize = 12.5 }
-    $tb.Foreground = [System.Windows.Media.Brushes]::DimGray
-    $panelFor[$t.Group].Children.Add($tb) | Out-Null
+    $text.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $t.Info; Style = $win.FindResource('Note'); Margin = '0,3,0,0' })) | Out-Null
   }
+  $cb = New-Object System.Windows.Controls.CheckBox -Property @{ Content = $text; IsChecked = [bool]$t.Default; Style = $win.FindResource('Switch') }
+  [System.Windows.Automation.AutomationProperties]::SetName($cb, $t.Name)
+  $panel = $panelFor[$t.Group]
+  if ($panel.Children.Count) { $panel.Children.Add((New-Object System.Windows.Controls.Border -Property @{ Height = 1; Background = (Get-UiBrush 'line') })) | Out-Null }
+  $panel.Children.Add($cb) | Out-Null
   $tweakBoxes[$t.Id] = $cb
 }
 $ui.AppsDefault.Add_Click({ foreach ($a in $catalog.Apps) { $appBoxes[$a.Id].IsChecked = [bool]$a.Default } })
@@ -310,11 +291,42 @@ $ui.AdkLink.Add_Click({ Start-Process 'https://learn.microsoft.com/windows-hardw
 
 # ---------- pages ----------
 $pages = 0..7 | ForEach-Object { $ui["Page$_"] }
+$headings = @(
+  @('Start with your ISO', 'A lighter Windows 11, made from your own official copy.'),
+  @('Choose which apps go', 'Ticked apps are removed from the ISO. Most can be reinstalled later from the Microsoft Store.'),
+  @('Choose which parts go', 'Ticked Windows components are removed. Most can be added back in Settings > System > Optional features.'),
+  @('Keep your data yours', 'What Windows collects, and what it shows you.'),
+  @('Make it light', 'Less running in the background, a quieter desktop, more free space.'),
+  @('Stay protected', 'The recommended choices are the safe ones.'),
+  @('Make it yours', 'Your account, older PCs and extras.'),
+  @('Build your ISO', 'Check your choices, then build.'))
+for ($k = 0; $k -lt 8; $k++) { [System.Windows.Automation.AutomationProperties]::SetName($pages[$k], $headings[$k][0]) }
+$script:building = $false; $script:done = $false
+# what the heading and the bottom buttons show for this page and state
+function Update-Actions {
+  $i = $ui.Nav.SelectedIndex
+  $h = $headings[$i]
+  if ($script:building) {
+    if ($i -eq 7) { $h = @('Building your ISO', "This takes 20$([char]0x2013)40 minutes. You can use the PC, but keep it awake.") } else { $h = @($h[0], 'Locked while your ISO is being built.') }
+  } elseif ($script:done -and $i -eq 7) { $h = @('Your ISO is ready', 'Write it to a USB stick with Rufus, or start it in a virtual machine.') }
+  $ui.Heading.Text = $h[0]; $ui.Lede.Text = $h[1]
+  for ($k = 0; $k -lt 7; $k++) { $pages[$k].IsEnabled = -not $script:building }
+  $show = { param($b, $on) $b.Visibility = if ($on) { 'Visible' } else { 'Collapsed' } }
+  & $show $ui.BackBtn ($i -gt 0)
+  & $show $ui.NextBtn ($i -lt 7)
+  & $show $ui.BuildBtn ($i -eq 7 -and -not $script:building -and -not $script:done)
+  & $show $ui.CancelBtn ($i -eq 7 -and $script:building)
+  & $show $ui.OpenOut ($i -eq 7 -and $script:done)
+  & $show $ui.CfgButtons (-not $script:building)
+  & $show $ui.Summary (-not $script:building)
+  & $show $ui.Progress $script:building
+  $win.Tag.Refresh()
+}
 function Show-Page([int]$i) {
   for ($k = 0; $k -lt $pages.Count; $k++) { $pages[$k].Visibility = if ($k -eq $i) { 'Visible' } else { 'Collapsed' } }
-  $ui.BackBtn.IsEnabled = $i -gt 0
-  $ui.NextBtn.Visibility = if ($i -lt 7) { 'Visible' } else { 'Collapsed' }
-  if ($i -eq 7) { Update-Summary }
+  if ($i -ne 7) { $script:done = $false }
+  Update-Actions
+  if ($i -eq 7 -and -not $script:building) { Update-Summary }
 }
 $ui.Nav.Add_SelectionChanged({ if ($ui.Nav.SelectedIndex -ge 0) { Show-Page $ui.Nav.SelectedIndex } })
 $ui.NextBtn.Add_Click({ $ui.Nav.SelectedIndex = [Math]::Min(7, $ui.Nav.SelectedIndex + 1) })
@@ -398,17 +410,50 @@ $ui.LoadCfg.Add_Click({
   if ($d.ShowDialog($win)) { try { Set-Settings (Get-Content $d.FileName -Raw | ConvertFrom-Json); Update-Summary } catch { Show-Error "Could not load the settings: $_" } }
 })
 
+$userRule = '^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$'
+function Test-UserName([string]$n) { $n -match $userRule -and $n -notin 'Administrator', 'Guest' }
+$ui.UserName.Add_TextChanged({ $ui.UserErr.Visibility = if (Test-UserName $ui.UserName.Text.Trim()) { 'Collapsed' } else { 'Visible' } })
+$setDefNote = { $ui.DefNote.Foreground = Get-UiBrush $(if ($ui.DefOff.IsChecked) { 'amber' } else { 'muted' }) }
+$ui.DefOff.Add_Checked($setDefNote); $ui.DefOff.Add_Unchecked($setDefNote)
+# everything that stops a build, shown on the Build page before anyone presses the button
+function Get-Problems($s) {
+  if (-not $s.Iso) { 'Choose your Windows 11 ISO in Windows image.' }
+  elseif (-not $s.Edition) { 'Choose an edition in Windows image.' }
+  if ($s.Iso -and -not $s.Output) { 'Choose where to save the new ISO in Windows image.' }
+  elseif ($s.Output -and -not (Test-Path (Split-Path $s.Output))) { "The folder for the new ISO doesn't exist. Change it in Windows image." }
+  if ($s.Output -and $s.Iso -and $s.Output -eq $s.Iso) { "The new ISO can't replace the original. Change its name in Windows image." }
+  if (-not (Test-UserName $s.UserName)) { 'Correct the account name in Setup and extras.' }
+  if (-not $oscdimg) { 'Install the Windows ADK Deployment Tools. Windows image has the link.' }
+  if ((Get-PSDrive ($env:SystemDrive.TrimEnd(':'))).Free -lt 20GB) { "Free up space on $env:SystemDrive. The build needs about 20 GB." }
+}
 function Update-Summary {
   $s = Get-Settings
-  $on = @($catalog.Tweaks | Where-Object { $s.Tweaks[$_.Id] } | ForEach-Object Name)
-  $lines = @(
-    "ISO:  $(if ($s.Iso) { $s.Iso } else { '(not chosen yet: see Windows image)' })",
-    "Edition:  $(if ($s.Edition) { $s.Edition } else { '(not chosen)' })      Account:  $($s.UserName)",
-    "Removing $($s.Apps.Count) apps and $($s.Components.Count) components; $($on.Count) of $($catalog.Tweaks.Count) settings on.",
-    "Defender: $(if ($s.Defender -eq 'Off') { 'OFF (no antivirus)' } else { 'on' })     Updates: $($s.Updates.ToLower())     Search: $(@{Full='full';NoIndexer='no indexing';Off='off'}[$s.Search])     File manager: $(if ($s.FileManager) { 'yes' } else { 'no' })",
-    "Saved as:  $($s.Output)"
-  )
-  $ui.Summary.Text = $lines -join "`n"
+  $on = @($catalog.Tweaks | Where-Object { $s.Tweaks[$_.Id] })
+  $rows = @(
+    @('Windows ISO', $(if ($s.Iso) { $s.Iso } else { 'Not chosen yet' }), (-not $s.Iso)),
+    @('Edition', $(if ($s.Edition) { $s.Edition } else { 'Not chosen yet' }), (-not $s.Edition)),
+    @('Account', $s.UserName),
+    @('Removing', "$($s.Apps.Count) apps and $($s.Components.Count) components"),
+    @('Settings', "$($on.Count) of $($catalog.Tweaks.Count) on"),
+    @('Defender', $(if ($s.Defender -eq 'Off') { 'Off: no antivirus' } else { 'On' }), ($s.Defender -eq 'Off')),
+    @('Updates', $(if ($s.Updates -eq 'Manual') { 'Manual' } else { 'Automatic' })),
+    @('Search', @{ Full = 'Full'; NoIndexer = 'No indexing'; Off = 'Off' }[$s.Search]),
+    @('File manager', $(if ($s.FileManager) { 'QuantOS file manager (beta)' } else { 'File Explorer' })),
+    @('Saved as', $(if ($s.Output) { $s.Output } else { 'Not chosen yet' }), (-not $s.Output)))
+  $g = $ui.Summary; $g.Children.Clear(); $g.RowDefinitions.Clear()
+  for ($i = 0; $i -lt $rows.Count; $i++) {
+    $g.RowDefinitions.Add((New-Object System.Windows.Controls.RowDefinition -Property @{ Height = 'Auto' }))
+    for ($c = 0; $c -lt 2; $c++) {
+      $tb = New-Object System.Windows.Controls.TextBlock -Property @{ Text = $rows[$i][$c]; Margin = $(if ($c) { '0,3' } else { '0,3,28,3' }); TextTrimming = 'CharacterEllipsis'; ToolTip = $(if ($c) { $rows[$i][1] }) }
+      $tb.Foreground = Get-UiBrush $(if (-not $c) { 'muted' } elseif ($rows[$i][2]) { 'amber' } else { 'ink' })
+      [System.Windows.Controls.Grid]::SetRow($tb, $i); [System.Windows.Controls.Grid]::SetColumn($tb, $c)
+      $g.Children.Add($tb) | Out-Null
+    }
+  }
+  $p = @(Get-Problems $s)
+  $ui.Problems.Text = "Before you can build:`n" + (($p | ForEach-Object { "$([char]0x2022) $_" }) -join "`n")
+  $ui.Problems.Visibility = if ($p) { 'Visible' } else { 'Collapsed' }
+  $ui.BuildBtn.IsEnabled = -not $p
 }
 
 # ---------- build ----------
@@ -428,42 +473,31 @@ $timer.Add_Tick({
     $script:lastLen = $t.Length
     $ui.Log.Text = $t; $ui.Log.ScrollToEnd()
     $m = [regex]::Matches($t, '\[STEP (\d+)/(\d+)\] ([^\r\n]+)')
-    if ($m.Count) { $last = $m[$m.Count - 1]; $ui.Progress.Value = [int]$last.Groups[1].Value - 0.5; $ui.Status.Text = "Step $($last.Groups[1].Value) of $($last.Groups[2].Value): $($last.Groups[3].Value)" }
+    if ($m.Count) { $last = $m[$m.Count - 1]; $ui.Progress.Value = [int]$last.Groups[1].Value - 0.5; $win.Tag.SetBoost($ui.Progress.Value / 9); $win.TaskbarItemInfo.ProgressValue = $ui.Progress.Value / 9; $ui.Status.Text = "Step $($last.Groups[1].Value) of $($last.Groups[2].Value): $($last.Groups[3].Value)" }
   }
   if ($script:proc -and $script:proc.HasExited) {
-    $timer.Stop()
+    $timer.Stop(); $win.Tag.SetBoost(0)
+    $script:building = $false
     $t = Read-Log
     if ($t -match '\[DONE\]') {
-      $ui.Progress.Value = 9; $ui.Status.Text = "Done: $($ui.OutPath.Text)"; $ui.OpenOut.Visibility = 'Visible'
-      [System.Windows.MessageBox]::Show("Your ISO is ready:`n$($ui.OutPath.Text)`n`nWrite it to a USB stick with Rufus, or boot it in a VM.", 'QuantOS Builder', 'OK', 'Information') | Out-Null
+      $script:done = $true; $ui.Progress.Value = 9; $ui.Status.Text = "Saved as $($ui.OutPath.Text)"
+      $win.TaskbarItemInfo.ProgressState = 'None'
     } else {
       $err = [regex]::Match($t, '\[FAILED\] ([^\r\n]+)').Groups[1].Value
-      $ui.Status.Text = if ($script:cancelled) { 'Cancelled. The next build cleans up automatically.' } elseif ($err) { "Failed: $err" } else { 'The build stopped. See the log above.' }
+      $ui.Status.Text = if ($script:cancelled) { 'Build stopped. The next build cleans up by itself.' } elseif ($err) { "The build failed: $err" } else { 'The build ended early. The log below shows the last step.' }
+      if (-not $script:cancelled) { $ui.Status.Foreground = Get-UiBrush 'amber'; $win.TaskbarItemInfo.ProgressState = 'Error' } else { $win.TaskbarItemInfo.ProgressState = 'None' }
     }
-    $ui.BuildBtn.IsEnabled = $true; $ui.CancelBtn.IsEnabled = $false; $ui.Nav.IsEnabled = $true; $ui.LoadCfg.IsEnabled = $true
+    if ($ui.Nav.SelectedIndex -eq 7) { Update-Summary }
+    Update-Actions
+    if ($ui.Nav.SelectedIndex -eq 7) { [void]$(if ($script:done) { $ui.OpenOut } else { $ui.BuildBtn }).Focus() }
   }
 })
 
 $ui.BuildBtn.Add_Click({
   $s = Get-Settings
-  $problems = @()
-  if (-not $s.Iso) { $problems += 'Choose your Windows 11 ISO (Windows image page).' }
-  if (-not $s.Edition) { $problems += 'Choose an edition (Windows image page).' }
-  if (-not $s.Output) { $problems += 'Choose where to save the new ISO.' }
-  elseif (-not (Test-Path (Split-Path $s.Output))) { $problems += "The folder for the new ISO doesn't exist." }
-  if ($s.Output -and $s.Iso -and $s.Output -eq $s.Iso) { $problems += "The new ISO can't replace the original." }
-  if ($s.UserName -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$' -or $s.UserName -in 'Administrator', 'Guest') { $problems += 'Account name: letters, digits, . _ - only, up to 20 characters (Setup and extras page).' }
-  if (-not $oscdimg) { $problems += 'Install the Windows ADK Deployment Tools first (Windows image page).' }
-  if ((Get-PSDrive ($env:SystemDrive.TrimEnd(':'))).Free -lt 20GB) { $problems += "Free up space: the build needs about 20 GB on $env:SystemDrive." }
-  if ($problems) { Show-Error ("Before building:`n`n- " + ($problems -join "`n- ")); return }
-  if ($s.Defender -eq 'Off') {
-    $r = [System.Windows.MessageBox]::Show("You chose to turn Windows Defender off.`n`nPCs installed from this ISO will have NO antivirus until you switch it back on in QuantOS Settings (in Start).`n`nBuild anyway?", 'QuantOS Builder', 'YesNo', 'Warning', 'No')
-    if ($r -ne 'Yes') { return }
-  }
-  if ($s.Apps -contains 'Microsoft.WindowsStore') {
-    $r = [System.Windows.MessageBox]::Show("You chose to remove the Microsoft Store. You won't be able to install or reinstall Store apps.`n`nBuild anyway?", 'QuantOS Builder', 'YesNo', 'Warning', 'No')
-    if ($r -ne 'Yes') { return }
-  }
+  if (@(Get-Problems $s).Count) { Update-Summary; return }
+  if ($s.Defender -eq 'Off' -and -not (Show-UiQuestion $win 'Build without antivirus?' 'PCs installed from this ISO will have no virus protection until you switch it back on in QuantOS Settings.' 'Build without antivirus' 'Go back')) { return }
+  if ($s.Apps -contains 'Microsoft.WindowsStore' -and -not (Show-UiQuestion $win 'Remove the Microsoft Store?' "You won't be able to install or reinstall apps from the Store on PCs installed from this ISO." 'Build without the Store' 'Go back')) { return }
   $dir = Join-Path $env:LOCALAPPDATA 'QuantOSBuilder'
   New-Item -ItemType Directory -Force $dir | Out-Null
   $cfgFile = Join-Path $dir 'last-settings.json'
@@ -473,21 +507,23 @@ $ui.BuildBtn.Add_Click({
   $script:lastLen = -1; $script:cancelled = $false
   $cmd = "& '$((Join-Path $here 'build.ps1').Replace("'", "''"))' -Config '$($cfgFile.Replace("'", "''"))' *> '$($script:logFile.Replace("'", "''"))'"
   $script:proc = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd
-  $ui.Log.Text = ''; $ui.Progress.Value = 0; $ui.Status.Text = 'Starting...'; $ui.OpenOut.Visibility = 'Collapsed'
-  $ui.BuildBtn.IsEnabled = $false; $ui.CancelBtn.IsEnabled = $true; $ui.Nav.IsEnabled = $false; $ui.LoadCfg.IsEnabled = $false
+  $ui.Log.Text = ''; $ui.LogCard.Visibility = 'Visible'; $ui.Progress.Visibility = 'Visible'; $ui.Progress.Value = 0; $win.Tag.SetBoost(0.05)
+  $ui.Status.Text = "Starting$([char]0x2026)"; $ui.Status.Foreground = Get-UiBrush 'muted'
+  $win.TaskbarItemInfo.ProgressState = 'Normal'; $win.TaskbarItemInfo.ProgressValue = 0
+  $script:building = $true; $script:done = $false; Update-Actions; [void]$ui.CancelBtn.Focus()
   $timer.Start()
 })
 $ui.CancelBtn.Add_Click({
   if (-not $script:proc -or $script:proc.HasExited) { return }
-  $r = [System.Windows.MessageBox]::Show('Stop the build? Nothing is written; the next build cleans up the half-done work.', 'QuantOS Builder', 'YesNo', 'Question', 'No')
-  if ($r -eq 'Yes') { $script:cancelled = $true; & taskkill.exe /T /F /PID $script:proc.Id | Out-Null }
+  if ((Show-UiQuestion $win 'Stop this build?' 'No ISO is made. The next build cleans up the unfinished work.' 'Stop build' 'Keep building') -and -not $script:proc.HasExited) {
+    $script:cancelled = $true; & taskkill.exe /T /F /PID $script:proc.Id | Out-Null
+  }
 })
 $ui.OpenOut.Add_Click({ Start-Process explorer.exe "/select,`"$($ui.OutPath.Text)`"" })
 $win.Add_Closing({
   param($sender, $e)
   if ($script:proc -and -not $script:proc.HasExited) {
-    $r = [System.Windows.MessageBox]::Show('A build is running. Stop it and close?', 'QuantOS Builder', 'YesNo', 'Warning', 'No')
-    if ($r -ne 'Yes') { $e.Cancel = $true; return }
+    if (-not (Show-UiQuestion $win 'Stop the build and close?' 'Your ISO isn''t finished yet. Closing now stops the build.' 'Stop and close' 'Keep building')) { $e.Cancel = $true; return }
     & taskkill.exe /T /F /PID $script:proc.Id | Out-Null
   }
 })

@@ -800,7 +800,7 @@ fn invoke_on(hwnd: HWND, cm: &IContextMenu, verb: &str) -> bool {
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
-        let ok = cm.InvokeCommand(&info).is_ok();
+        let ok = crate::files::waiting("verb", || cm.InvokeCommand(&info)).is_ok();
         let _ = DestroyMenu(m);
         ok
     }
@@ -831,7 +831,7 @@ fn run_classic(hwnd: HWND, cm: &IContextMenu, pt: POINT, holder: &mut Option<ICo
         cm.QueryContextMenu(m, 0, 1, 0x7FFF, flags).ok()?;
         *holder = cm.cast().ok();
         let _ = SetForegroundWindow(hwnd);
-        let cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, None).0;
+        let cmd = crate::files::waiting("windows menu", || TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, None).0);
         *holder = None;
         let mut out = None;
         if cmd > 0 {
@@ -848,7 +848,7 @@ fn run_classic(hwnd: HWND, cm: &IContextMenu, pt: POINT, holder: &mut Option<ICo
                     nShow: SW_SHOWNORMAL.0,
                     ..Default::default()
                 };
-                let _ = cm.InvokeCommand(&info);
+                let _ = crate::files::waiting("menu command", || cm.InvokeCommand(&info));
             }
         }
         let _ = DestroyMenu(m);
@@ -870,7 +870,7 @@ pub fn delete(hwnd: HWND, paths: &[String], permanent: bool) {
         let flags = if permanent { FOF_ALLOWUNDO.0 as u32 & 0 | FOFX_EARLYFAILURE.0 } else { FOF_ALLOWUNDO.0 as u32 | FOF_NOCONFIRMATION.0 as u32 | FOFX_RECYCLEONDELETE.0 | FOFX_EARLYFAILURE.0 };
         let _ = op.SetOperationFlags(FILEOPERATION_FLAGS(flags));
         if op.DeleteItems(&arr).is_ok() {
-            let _ = op.PerformOperations();
+            let _ = crate::files::waiting("file operation", || op.PerformOperations());
         }
     }
 }
@@ -879,7 +879,7 @@ pub fn rename(hwnd: HWND, path: &str, new_name: &str) -> bool {
     unsafe {
         let (Some(op), Some(it)) = (file_op(hwnd), item(path)) else { return false };
         let _ = op.SetOperationFlags(FILEOPERATION_FLAGS(FOF_ALLOWUNDO.0 as u32));
-        op.RenameItem(&it, &HSTRING::from(new_name), None).is_ok() && op.PerformOperations().is_ok()
+        op.RenameItem(&it, &HSTRING::from(new_name), None).is_ok() && crate::files::waiting("file operation", || op.PerformOperations()).is_ok()
     }
 }
 
@@ -899,7 +899,7 @@ pub fn shell_copy_move(hwnd: HWND, paths: &[String], dest: &str, mv: bool) {
         let _ = op.SetOperationFlags(FILEOPERATION_FLAGS(FOF_ALLOWUNDO.0 as u32 | FOF_RENAMEONCOLLISION.0 as u32 * 0));
         let ok = if mv { op.MoveItems(&arr, &d) } else { op.CopyItems(&arr, &d) };
         if ok.is_ok() {
-            let _ = op.PerformOperations();
+            let _ = crate::files::waiting("file operation", || op.PerformOperations());
         }
     }
 }
@@ -990,7 +990,7 @@ pub fn open_item(hwnd: HWND, path: &str, verb: Option<&str>) {
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
-        let _ = ShellExecuteExW(&mut sei);
+        let _ = crate::files::waiting("open", || ShellExecuteExW(&mut sei));
     }
 }
 
@@ -1002,7 +1002,7 @@ pub fn drag_out(hwnd: HWND, paths: &[String]) {
         let Some(arr) = item_array(paths) else { return };
         let Ok(data) = arr.BindToHandler::<_, IDataObject>(None, &BHID_DataObject) else { return };
         *DRAGGING.lock().unwrap() = paths.to_vec();
-        let _ = SHDoDragDrop(hwnd, &data, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK);
+        let _ = crate::files::waiting("drag", || SHDoDragDrop(hwnd, &data, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK));
         DRAGGING.lock().unwrap().clear();
     }
 }

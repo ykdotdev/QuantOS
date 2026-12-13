@@ -2,7 +2,9 @@
 # the Windows default and the QuantOS setting. Asks for administrator rights itself.
 #   -Preview   read-only: shows the window and current states, changes nothing (no admin needed)
 #   -List      prints the current states and exits
-param([switch]$Preview, [switch]$List)
+#   -Snapshot <file>  saves a picture of the window and exits, changes nothing (for docs/tests)
+param([switch]$Preview, [switch]$List, [string]$Snapshot)
+if ($Snapshot) { $Preview = $true }
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')
@@ -125,13 +127,13 @@ $items = @(
                 Set-Val 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' SecurityHealth '%windir%\system32\SecurityHealthSystray.exe' 'ExpandString' }
     QuantOS = $null; Restart = $true }
   [ordered]@{ Id = 'updates'; Title = 'Automatic Windows updates'
-    Info = 'QuantOS: updates only when you click "Check for updates". Windows: updates install by themselves.'
+    Info = 'Windows default installs updates by itself. With QuantOS, updates and security fixes arrive only when you click "Check for updates".'
     Get = { State @(($null -eq (Get-Val "$PM\Windows\WindowsUpdate\AU" 'NoAutoUpdate'))) }
     Windows = { Remove-Val "$PM\Windows\WindowsUpdate\AU" NoAutoUpdate; Remove-Val "$PM\Windows\DeliveryOptimization" DODownloadMode; Remove-Val "$PM\WindowsStore" AutoDownload }
     QuantOS = { Set-Val "$PM\Windows\WindowsUpdate\AU" NoAutoUpdate 1; Set-Val "$PM\Windows\DeliveryOptimization" DODownloadMode 0; Set-Val "$PM\WindowsStore" AutoDownload 2 }
     Restart = $false }
   [ordered]@{ Id = 'policies'; Title = 'Let me change all Windows settings'
-    Info = 'Windows: removes the QuantOS policies, so Settings stops saying "managed by your organization" and every option can be changed. Your current choices (no ads, no web search...) stay until you change them.'
+    Info = 'Windows default removes the QuantOS policies, so Settings stops saying "managed by your organization" and every option can be changed. Your current choices, such as no ads and no web search, stay until you change them.'
     Get = { State @($policies | ForEach-Object { $null -eq (Get-Val $_[0] $_[1]) }) }
     Windows = { foreach ($p in $policies) { Remove-Val $p[0] $p[1] } }
     QuantOS = { foreach ($p in $policies) { Set-Val $p[0] $p[1] $p[2] } }
@@ -143,20 +145,20 @@ $items = @(
     Windows = { Set-Svcs $diagSvc; Set-EtwTask $true; Start-Service DPS -ErrorAction SilentlyContinue }
     QuantOS = { Set-Svcs $diagSvc; Off-Svcs $diagOff; Set-EtwTask $true }
     Restart = $true }
-  [ordered]@{ Id = 'telemetry'; Title = 'Telemetry and error reporting'
-    Info = 'QuantOS: diagnostic data to Microsoft at the minimum and error reports off. Windows: as Windows ships.'
+  [ordered]@{ Id = 'telemetry'; Title = 'Diagnostic data sent to Microsoft'
+    Info = 'QuantOS sends the least Windows allows and turns error reports off. Windows default sends what Microsoft chooses.'
     Get = { State @(((Get-Start 'DiagTrack') -ne 4), ($null -eq (Get-Val "$PM\Windows\DataCollection" 'AllowTelemetry'))) }
     Windows = { Set-Svcs $telSvc; Remove-Val "$PM\Windows\DataCollection" AllowTelemetry; Remove-Val "$PM\Windows\Windows Error Reporting" Disabled; Set-Tasks $telTasks $true }
     QuantOS = { Off-Svcs @($telSvc.Keys); Set-Val "$PM\Windows\DataCollection" AllowTelemetry 0; Set-Val "$PM\Windows\Windows Error Reporting" Disabled 1; Set-Tasks $telTasks $false }
     Restart = $false }
-  [ordered]@{ Id = 'services'; Title = 'Xbox, maps, phone, SysMain and other services'
-    Info = 'Services most PCs never use. Turn them back on for Xbox games and sign-in, maps, Phone Link, parental controls or faster app start-up (SysMain).'
+  [ordered]@{ Id = 'services'; Title = 'Xbox, maps, phone and other services'
+    Info = 'Services most PCs never use. Turn them back on for Xbox games and sign-in, maps, Phone Link, parental controls or faster app start-up.'
     Get = { State @($trimSvc.Keys | Where-Object { Test-Path "$svcKey\$_" } | ForEach-Object { (Get-Start $_) -ne 4 }) }
     Windows = { Set-Svcs $trimSvc; Set-Tasks $trimTasks $true }
     QuantOS = { Off-Svcs @($trimSvc.Keys); Set-Tasks $trimTasks $false }
     Restart = $false }
   [ordered]@{ Id = 'memory'; Title = 'Low-memory tuning'
-    Info = 'Groups svchost processes, caps the file cache and turns off rarely used services. Saves the most RAM.'
+    Info = 'Runs Windows services together, limits the file cache and turns off rarely used services. Saves the most memory.'
     Get = { State @(($null -eq (Get-Val 'HKLM:\SYSTEM\CurrentControlSet\Control' 'SvcHostSplitThresholdInKB')), (-not (Get-ScheduledTask QuantOSCacheCap -ErrorAction SilentlyContinue))) }
     Windows = { & powershell -NoProfile -ExecutionPolicy Bypass -File $memUndo | Out-Null }
     QuantOS = { & powershell -NoProfile -ExecutionPolicy Bypass -File $memScript | Out-Null }
@@ -173,75 +175,132 @@ if (-not (Test-Path $memScript)) { $items = @($items | Where-Object Id -ne 'memo
 if ($List) { foreach ($it in $items) { '{0,-10} {1}' -f $it.Id, (& $it.Get) }; return }
 
 # ---------- window ----------
-Add-Type -AssemblyName PresentationFramework
-[xml]$x = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="QuantOS Settings" Width="720" Height="640"
-        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Background="#F3F3F3">
-  <DockPanel Margin="24,20,24,20">
-    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-      <TextBlock Text="QuantOS Settings" FontSize="24" FontWeight="SemiBold"/>
-      <TextBlock Name="Sub" TextWrapping="Wrap" Foreground="#5C5C5C" Margin="0,4,0,0"
-                 Text="Each change QuantOS made, and a switch back to how Windows ships. Changes apply as soon as you click."/>
+. (Join-Path $here 'ui\theme.ps1')
+$w = New-UiWindow @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="QuantOS Settings" Width="820" Height="760" MinWidth="520" MinHeight="420"
+        WindowStartupLocation="CenterScreen" Background="@canvas@" Foreground="@ink@" FontFamily="@font@" FontSize="14.5" UseLayoutRounding="True">
+  <Window.Resources>
+<!--styles-->
+  </Window.Resources>
+  <DockPanel Background="@canvas@">
+    <StackPanel DockPanel.Dock="Top" Margin="32,26,32,18">
+      <TextBlock Text="QuantOS Settings" FontSize="32" FontWeight="Medium" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
+      <TextBlock x:Name="Sub" TextWrapping="Wrap" Foreground="@ink2@" Margin="1,6,0,0" Text="Everything QuantOS changed, with a way back to how Windows ships. Changes apply as soon as you choose."/>
     </StackPanel>
-    <Border DockPanel.Dock="Bottom" Name="Note" Background="#FFF4CE" Padding="12,8" Margin="0,12,0,0" Visibility="Collapsed">
+    <Border DockPanel.Dock="Bottom" x:Name="Note" Background="@amberwash@" BorderBrush="@amber@" BorderThickness="1" CornerRadius="18" Padding="20,12" Margin="28,4,28,20" Visibility="Collapsed">
       <DockPanel>
-        <Button Name="Restart" DockPanel.Dock="Right" Content="Restart now" Padding="14,4"/>
-        <TextBlock Name="NoteText" VerticalAlignment="Center" TextWrapping="Wrap" Text="Restart to finish applying your changes."/>
+        <Button x:Name="Restart" DockPanel.Dock="Right" Content="Restart&#x2026;" Margin="16,0,0,0"/>
+        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Text="Some changes finish after a restart."/>
       </DockPanel>
     </Border>
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Rows"/></ScrollViewer>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="Rows" Margin="28,0,16,16"/></ScrollViewer>
   </DockPanel>
 </Window>
 '@
-$w = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $x))
 # small or scaled-up screens: keep the title bar and the restart button on screen
 $w.Height = [Math]::Min($w.Height, [Windows.SystemParameters]::WorkArea.Height)
 $rows = $w.FindName('Rows'); $note = $w.FindName('Note')
-if ($Preview) { $w.FindName('Sub').Text = 'Preview: shows the current state only. Open QuantOS Settings from Start to make changes.' }
-$w.FindName('Restart').Add_Click({ Restart-Computer -Force })
-$bc = New-Object Windows.Media.BrushConverter
-$label = @{ windows = 'Windows default'; quantos = 'QuantOS setting'; mixed = 'Partly changed' }
+if ($Preview -and -not $Snapshot) { $w.FindName('Sub').Text = 'Preview: shows the current state only. Open QuantOS Settings from Start to make changes.' }
+$w.FindName('Restart').Add_Click({
+  if (Show-UiQuestion $w 'Restart now?' 'All open apps will close. Save your work first.' 'Restart' 'Not now') { Restart-Computer -Force }
+})
 
 # rows keep their controls in Tag; the handlers below run in this script's scope, so they see its functions
-function Update-Row($r) {
+function Set-Msg($r, [string]$text, [string]$colour) {
+  $r.Msg.Text = $text; $r.Msg.Foreground = Get-UiBrush $colour
+  $r.Msg.Visibility = if ($text) { 'Visible' } else { 'Collapsed' }
+}
+function Update-Row($r, [switch]$KeepMsg) {
   $s = try { & $r.It.Get } catch { 'mixed' }
-  $r.State.Text = "Now: $($label[$s])"
-  $r.State.Foreground = $bc.ConvertFrom($(if ($s -eq 'windows') { '#0F7B0F' } elseif ($s -eq 'quantos') { '#0067C0' } else { '#9D5D00' }))
-  $r.BWin.IsEnabled = -not $Preview -and $s -ne 'windows'
-  $r.BQ.IsEnabled = -not $Preview -and $s -ne 'quantos'
+  $r.Now = $s
+  if ($r.It.QuantOS) {
+    $r.BWin.IsChecked = $s -eq 'windows'; $r.BQ.IsChecked = $s -eq 'quantos'
+    $r.BWin.IsEnabled = $r.BQ.IsEnabled = -not $Preview -or [bool]$Snapshot
+  } else {
+    $r.BWin.Visibility = if ($s -eq 'windows') { 'Collapsed' } else { 'Visible' }
+    $r.On.Visibility = if ($s -eq 'windows') { 'Visible' } else { 'Collapsed' }
+    $r.BWin.IsEnabled = -not $Preview -or [bool]$Snapshot
+  }
+  if (-not $KeepMsg) { if ($s -eq 'mixed') { Set-Msg $r $(if ($r.It.QuantOS) { 'Partly changed. Choose one to set all of it.' } else { 'Only partly on.' }) 'amber' } else { Set-Msg $r '' 'muted' } }
 }
 function Invoke-Row($r, $which) {
-  $w.Cursor = [Windows.Input.Cursors]::Wait
+  if ($r.Now -eq $which) { return }
+  $w.Cursor = [Windows.Input.Cursors]::Wait; $rows.IsHitTestVisible = $false
+  Set-Msg $r "Applying$([char]0x2026)" 'muted'
+  $w.Dispatcher.Invoke([action] {}, 'Background')   # show it before the work starts
+  $failed = $null
   try {
     & $r.It[$which]; Invoke-SystemQueue
     Write-Log "$($r.It.Id) -> $which"
     if ($r.It.Restart) { $note.Visibility = 'Visible' }
   } catch {
-    Write-Log "$($r.It.Id) -> $which FAILED: $_"
-    [System.Windows.MessageBox]::Show("Couldn't change this: $($_.Exception.Message)", 'QuantOS Settings', 'OK', 'Warning') | Out-Null
-  } finally { $w.Cursor = $null; foreach ($x in $allRows) { Update-Row $x } }
+    Write-Log "$($r.It.Id) -> $which FAILED: $_"; $failed = $_.Exception.Message
+  } finally { $w.Cursor = $null; $rows.IsHitTestVisible = $true; foreach ($x in $allRows) { Update-Row $x } }
+  if ($failed) { Set-Msg $r "Couldn't change this: $failed" 'amber' }
 }
 $allRows = New-Object System.Collections.Generic.List[object]
+function New-Text($text, $size, $colour, $weight, $margin) {
+  New-Object Windows.Controls.TextBlock -Property @{ Text = $text; FontSize = (Get-UiSize $size); Foreground = (Get-UiBrush $colour); FontWeight = $weight; Margin = $margin; TextWrapping = 'Wrap' }
+}
 function New-Row($it) {
-  $card = New-Object Windows.Controls.Border -Property @{ Background = $bc.ConvertFrom('#FFFFFF'); CornerRadius = 6; Padding = 14; Margin = '0,0,0,8' }
-  $dp = New-Object Windows.Controls.DockPanel
-  $btns = New-Object Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; VerticalAlignment = 'Center' }
-  [Windows.Controls.DockPanel]::SetDock($btns, 'Right')
-  $text = New-Object Windows.Controls.StackPanel -Property @{ Margin = '0,0,12,0' }
-  $text.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $it.Title; FontWeight = 'SemiBold'; TextWrapping = 'Wrap' })) | Out-Null
-  $text.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $it.Info; TextWrapping = 'Wrap'; Foreground = $bc.ConvertFrom('#5C5C5C'); FontSize = 12.5; Margin = '0,2,0,0' })) | Out-Null
-  $state = New-Object Windows.Controls.TextBlock -Property @{ FontSize = 12.5; Margin = '0,6,0,0' }
-  $text.Children.Add($state) | Out-Null
-  $bWin = New-Object Windows.Controls.Button -Property @{ Content = 'Windows default'; Padding = '12,5'; Margin = '0,0,6,0' }
-  $bQ = New-Object Windows.Controls.Button -Property @{ Content = 'QuantOS'; Padding = '12,5' }
-  $btns.Children.Add($bWin) | Out-Null
-  if ($it.QuantOS) { $btns.Children.Add($bQ) | Out-Null }
-  $dp.Children.Add($btns) | Out-Null; $dp.Children.Add($text) | Out-Null; $card.Child = $dp
-  $r = @{ It = $it; State = $state; BWin = $bWin; BQ = $bQ }
-  $bWin.Tag = $r; $bQ.Tag = $r
-  $bWin.Add_Click({ Invoke-Row $this.Tag 'Windows' })
-  $bQ.Add_Click({ Invoke-Row $this.Tag 'QuantOS' })
+  $dp = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,14' }
+  $text = New-Object Windows.Controls.StackPanel -Property @{ VerticalAlignment = 'Center' }
+  $msg = New-Text '' 13 'muted' 'Medium' '0,6,0,0'
+  [Windows.Automation.AutomationProperties]::SetLiveSetting($msg, 'Polite')
+  foreach ($t in (New-Text $it.Title 14.5 'ink' 'Medium' '0'), (New-Text $it.Info 13 'muted' 'Normal' '0,3,0,0'), $msg) { $text.Children.Add($t) | Out-Null }
+  $side = New-Object Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; VerticalAlignment = 'Center'; HorizontalAlignment = 'Left'; Margin = '28,0,0,0' }
+  $r = @{ It = $it; Msg = $msg }
+  if ($it.QuantOS) {
+    # one choice of two: the filled half is what this PC uses now
+    $seg = New-Object Windows.Controls.Border -Property @{ CornerRadius = 20; Padding = 3; BorderThickness = 1; BorderBrush = (Get-UiBrush 'edge'); Background = (Get-UiBrush 'field') }
+    $in = New-Object Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal' }
+    $r.BWin = New-Object Windows.Controls.RadioButton -Property @{ Content = 'Windows default'; GroupName = $it.Id; Style = $w.FindResource('Seg'); Margin = '0' }
+    $r.BQ = New-Object Windows.Controls.RadioButton -Property @{ Content = 'QuantOS'; GroupName = $it.Id; Style = $w.FindResource('Seg'); Margin = '0' }
+    $in.Children.Add($r.BWin) | Out-Null; $in.Children.Add($r.BQ) | Out-Null; $seg.Child = $in; $side.Children.Add($seg) | Out-Null
+    [Windows.Automation.AutomationProperties]::SetName($r.BQ, "$($it.Title): QuantOS")
+    $r.BQ.Tag = $r; $r.BQ.Add_Click({ Invoke-Row $this.Tag 'QuantOS' })
+  } else {
+    $r.On = New-Text 'On' 14.5 'ink' 'Medium' '0,0,4,0'
+    $r.BWin = New-Object Windows.Controls.Button -Property @{ Content = 'Turn on'; Margin = '0' }
+    $side.Children.Add($r.On) | Out-Null; $side.Children.Add($r.BWin) | Out-Null
+  }
+  [Windows.Automation.AutomationProperties]::SetName($r.BWin, "$($it.Title): $($r.BWin.Content)")
+  $r.BWin.Tag = $r; $r.BWin.Add_Click({ Invoke-Row $this.Tag 'Windows' })
+  $r.Side = $side
+  $dp.Children.Add($side) | Out-Null; $dp.Children.Add($text) | Out-Null
   $allRows.Add($r); Update-Row $r
-  $card
-}foreach ($it in $items) { $rows.Children.Add((New-Row $it)) | Out-Null }
+  $dp
+}
+foreach ($g in @('Protection', @('defender', 'security', 'updates')), @('Privacy', @('telemetry', 'diag', 'policies')), @('Speed and memory', @('memory', 'services', 'search'))) {
+  $mine = @($g[1] | ForEach-Object { $id = $_; $items | Where-Object { $_.Id -eq $id } })
+  if (-not $mine) { continue }
+  $head = New-Text $g[0] 16 'ink' 'SemiBold' '4,10,0,8'
+  [Windows.Automation.AutomationProperties]::SetHeadingLevel($head, 'Level2')
+  $rows.Children.Add($head) | Out-Null
+  $card = New-Object Windows.Controls.Border -Property @{ Style = $w.FindResource('Card'); Padding = '24,4' }
+  $col = New-Object Windows.Controls.StackPanel; $card.Child = $col
+  foreach ($it in $mine) {
+    if ($col.Children.Count) { $col.Children.Add((New-Object Windows.Controls.Border -Property @{ Height = 1; Background = (Get-UiBrush 'line') })) | Out-Null }
+    $col.Children.Add((New-Row $it)) | Out-Null
+  }
+  $rows.Children.Add($card) | Out-Null
+}
+# narrow window or large text: the choice goes under its text
+$w.Add_SizeChanged({
+  $under = $w.ActualWidth -lt 700 * [Math]::Min($script:uiText, 1.6)
+  foreach ($r in $allRows) {
+    [Windows.Controls.DockPanel]::SetDock($r.Side, $(if ($under) { 'Bottom' } else { 'Right' }))
+    $r.Side.Margin = if ($under) { '0,12,0,0' } else { '28,0,0,0' }
+  }
+})
+if ($Snapshot) {
+  $w.WindowStartupLocation = 'Manual'; $w.Left = -4000; $w.ShowInTaskbar = $false; $w.Height = 1180; $note.Visibility = 'Visible'
+  $w.Add_ContentRendered({
+    $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]$w.Content.ActualWidth), ([int]$w.Content.ActualHeight), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+    $bmp.Render($w.Content)
+    $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+    $fs = [IO.File]::Create($Snapshot); $enc.Save($fs); $fs.Close(); $w.Close()
+  })
+}
 [void]$w.ShowDialog()

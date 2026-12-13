@@ -160,6 +160,12 @@ pub fn show(owner: HWND, items: Vec<Item>, place: Place) -> u32 {
     if items.iter().all(|i| i.is_sep()) || is_open() {
         return 0;
     }
+    unsafe {
+        // Windows destroys the menu's window together with the window that owns it
+        if M.as_ref().map(|m| !IsWindow(m.hwnd).as_bool()).unwrap_or(false) {
+            M = None;
+        }
+    }
     let me = m();
     let h = me.hwnd;
     let (cw, ch, text_x) = content_size(&items);
@@ -213,7 +219,7 @@ pub fn show(owner: HWND, items: Vec<Item>, place: Place) -> u32 {
         let _ = SetFocus(h);
         SetCapture(h);
         let mut msg = MSG::default();
-        while !m().done {
+        while m().hwnd == h && !m().done {
             if !GetMessageW(&mut msg, None, 0, 0).as_bool() {
                 PostQuitMessage(msg.wParam.0 as i32);
                 break;
@@ -222,11 +228,16 @@ pub fn show(owner: HWND, items: Vec<Item>, place: Place) -> u32 {
             DispatchMessageW(&msg);
         }
         let me = m();
+        if me.hwnd != h {
+            return 0; // this menu died with its window and another one has opened since
+        }
         me.done = true;
         if GetCapture() == h {
             let _ = ReleaseCapture();
         }
         let _ = ShowWindow(h, SW_HIDE);
+        // let go of the owner, so that closing it later leaves the menu alone
+        let _ = SetWindowLongPtrW(h, GWLP_HWNDPARENT, 0);
         if !prev.0.is_null() && prev != h && IsWindowVisible(prev).as_bool() {
             let _ = SetForegroundWindow(prev);
         }
@@ -266,12 +277,13 @@ fn paint() {
     let (w, _) = me.canvas.size();
     let lay = layout(&me.items, w);
     let c = &mut me.canvas;
-    c.clear(if th.dark { col(0x2C2C2C, 1.0) } else { col(0xF9F9F9, 1.0) });
-    let hover_c = if th.dark { col(0xFFFFFF, 0.0605) } else { col(0x000000, 0.0373) };
-    let press_c = if th.dark { col(0xFFFFFF, 0.0419) } else { col(0x000000, 0.0241) };
-    let line_c = if th.dark { col(0xFFFFFF, 0.0837) } else { col(0x000000, 0.0803) };
-    let text_c = th.text();
-    let dis_c = if th.dark { col(0xFFFFFF, 0.3628) } else { col(0x000000, 0.3614) };
+    let hc = |a: f32, normal| th.hc_mix(a).unwrap_or(normal);
+    c.clear(hc(0.0, if th.dark { col(0x2C2C2C, 1.0) } else { col(0xF9F9F9, 1.0) }));
+    let hover_c = hc(0.35, if th.dark { col(0xFFFFFF, 0.0605) } else { col(0x000000, 0.0373) });
+    let press_c = hc(0.25, if th.dark { col(0xFFFFFF, 0.0419) } else { col(0x000000, 0.0241) });
+    let line_c = hc(1.0, if th.dark { col(0xFFFFFF, 0.0837) } else { col(0x000000, 0.0803) });
+    let text_c = hc(1.0, th.text());
+    let dis_c = hc(0.6, if th.dark { col(0xFFFFFF, 0.3628) } else { col(0x000000, 0.3614) });
     let px16 = (16.0 * c.scale).round();
     let has_tools = me.items.iter().any(|i| i.tool);
     if has_tools {
@@ -311,7 +323,7 @@ fn paint() {
         let tx = me.text_x;
         c.text(&it.label, tx, y, w - tx - 12.0, ih, 14.0, 400, fg, Align::Start);
         if !it.accel.is_empty() {
-            c.text(&it.accel, tx, y, w - tx - 12.0, ih, 12.0, 400, th.text3(), Align::End);
+            c.text(&it.accel, tx, y, w - tx - 12.0, ih, 12.0, 400, hc(1.0, th.text3()), Align::End);
         }
     }
     c.end();
@@ -431,6 +443,11 @@ unsafe extern "system" fn proc_(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
         }
         WM_CANCELMODE => {
             finish(0);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            finish(0);
+            let _ = PostMessageW(None, WM_NULL, WPARAM(0), LPARAM(0)); // wake the loop in show()
             LRESULT(0)
         }
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
