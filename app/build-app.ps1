@@ -40,10 +40,12 @@ foreach ($n in $files.Keys) {
 
 $env:QUANTOS_PAYLOAD = "$work\payload.bin"
 Push-Location "$here\launcher"
-# keeps the builder's user name out of the exe
-$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
+# the first keeps the builder's user name out of the exe, the others put the C runtime inside it
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~", '-C', 'target-feature=+crt-static' -join [char]0x1f
 try { cargo build --release --locked; if ($LASTEXITCODE) { throw 'cargo build failed' } } finally { Pop-Location }
 Copy-Item "$here\launcher\target\release\quantos-app.exe" $Out -Force
+# a clean Windows 11 has no VCRUNTIME140.dll, so an exe that needs it would not start there
+foreach ($f in $FileManager, $Out) { if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f)) -match '(?i)vcruntime\d+\w*\.dll') { throw "$f needs the Visual C++ runtime. Build it with target-feature=+crt-static." } }
 
 # ---------- icon, version and manifest, added afterwards so no resource compiler is needed ----------
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase

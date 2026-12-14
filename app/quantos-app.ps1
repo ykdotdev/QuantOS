@@ -7,7 +7,7 @@
 # Exit code 77 tells the exe that QuantOS was undone and its files can go.
 param([ValidateSet('start', 'slim', 'panel', 'undo')][string]$Page = 'start', [string]$UserSid, [string]$Snapshot)
 $ErrorActionPreference = 'Stop'
-$Version = '0.9.0-beta'
+$Version = '0.9.1-beta'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 trap { [Windows.MessageBox]::Show("QuantOS had to stop:`n`n$($_.Exception.Message)", 'QuantOS (beta)', 'OK', 'Error') | Out-Null; exit 1 }
