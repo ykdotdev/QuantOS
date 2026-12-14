@@ -9,9 +9,10 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 function Show-Error($msg) { [System.Windows.MessageBox]::Show($msg, 'QuantOS Builder', 'OK', 'Error') | Out-Null }
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin -and -not $NoElevationCheck) { Show-Error 'Please start QuantOS Builder with Build.cmd: it needs administrator rights.'; exit 1 }
+if (-not $admin -and -not $NoElevationCheck) { Show-Error 'Please start QuantOS Builder from QuantOS-Beta.exe or with Build.cmd: it needs administrator rights.'; exit 1 }
 
 try { . (Join-Path $here 'tools\ui\theme.ps1') } catch { Show-Error "Could not load the window style (tools\ui):`n$_"; exit 1 }
+[QuantOSUi.Sys]::OwnTaskbarButton('QuantOS.Builder')   # our icon in the taskbar, not PowerShell's
 $catalog = Import-PowerShellDataFile (Join-Path $here 'catalog.psd1')
 $oscdimg = @(
   "${env:ProgramFiles(x86)}\Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe",
@@ -22,7 +23,7 @@ $haveExe = [bool](@((Join-Path $here 'quantos.exe'), (Join-Path $here 'filemanag
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="QuantOS Builder" Width="1080" Height="780" MinWidth="880" MinHeight="580"
+        Title="QuantOS Builder (beta)" Width="1080" Height="780" MinWidth="880" MinHeight="580"
         WindowStartupLocation="CenterScreen" Background="@canvas@" Foreground="@ink@" FontFamily="@font@" FontSize="14.5" UseLayoutRounding="True">
   <Window.Resources>
 <!--styles-->
@@ -38,7 +39,7 @@ $xaml = @'
         <!--mark 32-->
         <TextBlock Text="QuantOS" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
       </StackPanel>
-      <TextBlock x:Name="Legal" HorizontalAlignment="Left" DockPanel.Dock="Bottom" Margin="12,12,6,0" Style="{StaticResource Note}" FontSize="12" LineHeight="17" Text="Not affiliated with Microsoft. You need a valid licence for the Windows edition you install."/>
+      <TextBlock x:Name="Legal" HorizontalAlignment="Left" DockPanel.Dock="Bottom" Margin="12,12,6,0" Style="{StaticResource Note}" FontSize="12" LineHeight="17" Text="Beta: try the ISO in a virtual machine or on a spare PC, not your main one.&#x0a;&#x0a;Not affiliated with Microsoft. You need a valid licence for the Windows edition you install."/>
       <ListBox x:Name="Nav" BorderThickness="0" Background="Transparent" Foreground="@ink2@" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Steps">
         <ListBox.Template><ControlTemplate TargetType="ListBox"><ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ListBox.Template>
         <ListBox.ItemContainerStyle>
@@ -238,6 +239,7 @@ $xaml = @'
 
 try {
   $win = New-UiWindow $xaml
+  $win.Height = [Math]::Min($win.Height, [Windows.SystemParameters]::WorkArea.Height); $win.Width = [Math]::Min($win.Width, [Windows.SystemParameters]::WorkArea.Width)
   $win.Height = [Math]::Min($win.Height, [Windows.SystemParameters]::WorkArea.Height)
 } catch { Show-Error "Could not open the builder window:`n$_"; exit 1 }
 $ui = @{}

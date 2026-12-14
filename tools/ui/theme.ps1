@@ -30,7 +30,7 @@ if ($script:uiContrast) {
 $script:uiText = 1.0
 $tsf = (Get-ItemProperty 'HKCU:\Software\Microsoft\Accessibility' -ErrorAction SilentlyContinue).TextScaleFactor
 if ($env:QUANTOS_TEXT) { $tsf = $env:QUANTOS_TEXT }
-if ($tsf) { $script:uiText = [Math]::Max(1, [Math]::Min(2.25, [double]$tsf / 100)) }
+if ($tsf) { $script:uiText = [Math]::Max(1.0, [Math]::Min(2.25, [double]$tsf / 100)) }
 function Get-UiSize([double]$n) { [Math]::Round($n * $(if ($n -gt 24) { 1 + ($script:uiText - 1) * 0.35 } else { $script:uiText }), 1) }
 $script:ui_.font = "${fontUri}#Geist, Segoe UI Variable Text, Segoe UI"
 $script:ui_.mono = "${fontUri}#Geist Mono, Cascadia Mono, Consolas"
