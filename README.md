@@ -1,6 +1,23 @@
-# QuantOS (beta)
+<h1 align="center">QuantOS (beta)</h1>
 
-**Windows 11, minus the bloat.**
+<p align="center"><b>Windows 11, minus the bloat.</b></p>
+
+<p align="center">
+  <a href="https://github.com/ykdotdev/QuantOS/releases/latest/download/QuantOS-Beta.exe"><img src="https://img.shields.io/badge/Download-QuantOS--Beta.exe-0A0A0A?style=for-the-badge" alt="Download QuantOS-Beta.exe" height="40"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ykdotdev/QuantOS/releases/latest"><img src="https://img.shields.io/github/v/release/ykdotdev/QuantOS?style=flat-square&label=latest%20release&color=0A0A0A" alt="Latest release"></a>
+  <a href="https://github.com/ykdotdev/QuantOS/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ykdotdev/QuantOS/release.yml?branch=main&style=flat-square&label=build" alt="Build status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-555?style=flat-square" alt="MIT licence"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ykdotdev/QuantOS/releases/latest">Release notes and checksums</a> ·
+  <a href="#slim-the-windows-you-already-have">Slim this PC</a> ·
+  <a href="#build-a-slim-iso">Make a slim ISO</a> ·
+  <a href="#results">Results</a>
+</p>
 
 > [!WARNING]
 > **This is a beta. Please don't install it on your main PC.** QuantOS is an ongoing project and can still break things. Try it in a virtual machine or on a spare PC, and back up your files first.
