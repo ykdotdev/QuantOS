@@ -25,10 +25,15 @@ jobs:
           Copy-Item filemanager\target\release\quantos.exe pkg
           Compress-Archive pkg\* QuantOS.zip
           (Get-FileHash QuantOS.zip -Algorithm SHA256).Hash | Set-Content QuantOS.zip.sha256
+      - name: Build QuantOS-Beta.exe
+        shell: powershell
+        run: .\app\build-app.ps1 -Out "$PWD\QuantOS-Beta.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: QuantOS
-          path: QuantOS.zip*
+          path: |
+            QuantOS.zip*
+            QuantOS-Beta.exe*
           if-no-files-found: error
 
   # Only a version tag publishes a release, and only this job may write to the repository.
@@ -47,6 +52,16 @@ jobs:
           # v0.9.0-beta and the like are marked as pre-releases
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
+          body: |
+            > [!WARNING]
+            > **This is a beta. Please don't install it on your main PC.** QuantOS is an ongoing project and can still break things. Try it in a virtual machine or on a spare PC, and back up your files first.
+
+            - **QuantOS-Beta.exe** is all most people need. It slims the Windows 11 you already have, with every setting undoable from the QuantOS Panel, or makes a slim ISO for a clean install from your own official Windows 11 ISO.
+            - **QuantOS.zip** has the same ISO builder as plain scripts, for the command line.
+
+            The exe isn't signed yet, so Windows SmartScreen may warn you. Check the SHA-256 files before you open anything.
           files: |
+            QuantOS-Beta.exe
+            QuantOS-Beta.exe.sha256
             QuantOS.zip
             QuantOS.zip.sha256

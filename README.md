@@ -1,6 +1,9 @@
-# QuantOS
+# QuantOS (beta)
 
 **Windows 11, minus the bloat.**
+
+> [!WARNING]
+> **This is a beta. Please don't install it on your main PC.** QuantOS is an ongoing project and can still break things. Try it in a virtual machine or on a spare PC, and back up your files first.
 
 About **40% less RAM** at idle. Around **half the processes**. Copies thousands of small files **about 20× faster** than File Explorer on our test laptop, with the optional file manager. Still looks and works like Windows 11.
 
@@ -10,9 +13,16 @@ About **40% less RAM** at idle. Around **half the processes**. Copies thousands 
 
 *Pasting 10,000 small files on the same laptop. The middle of File Explorer's copy plays at 8× speed, and the timers show real seconds. [Watch it all in real time](docs/copy-test-full.gif).*
 
-QuantOS is a script that takes the **official Windows 11 ISO you download from Microsoft** and builds a slimmer version of it. It removes the preinstalled apps, Microsoft Edge, ads, Copilot and Recall, and the background services most people never use. It keeps the normal Windows 11 look: Start, the taskbar, Settings, the Store and WebView2 all still work.
+One download, **`QuantOS-Beta.exe`**, does both:
 
-**Edge is removed by default, so a new install has no web browser until you add one.** Get one from the Microsoft Store, or run `winget install Mozilla.Firefox` in Terminal. To keep Edge, untick it under **Components** when you build.
+| | For | What you get |
+|---|---|---|
+| **[Slim this PC](#slim-the-windows-you-already-have)** | The Windows 11 you already have | Pick what goes, then switch any setting on or off in the **QuantOS Panel**. Every setting can be undone. No reinstall. |
+| **[Make a slim ISO](#build-a-slim-iso)** | A clean install | Your own slim Windows 11 ISO, made from Microsoft's. It goes further. The numbers above are from this one. |
+
+The builder is a script that takes the **official Windows 11 ISO you download from Microsoft** and builds a slimmer version of it. It removes the preinstalled apps, Microsoft Edge, ads, Copilot and Recall, and the background services most people never use. It keeps the normal Windows 11 look: Start, the taskbar, Settings, the Store and WebView2 all still work.
+
+**The builder removes Edge by default, so a new install has no web browser until you add one.** Get one from the Microsoft Store, or run `winget install Mozilla.Firefox` in Terminal. To keep Edge, untick it under **Components** when you build.
 
 > **This project does not distribute Windows.** There is no ISO to download here. You bring your own official ISO, and you need a valid licence for the edition you install. QuantOS is not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft Corporation.
 
@@ -44,7 +54,29 @@ This is for many small files. One big file isn't faster. The file manager is off
 
 These are small samples from one laptop and its virtual machines, so your results will differ. Please share yours in an issue.
 
-## How to use it
+## Slim the Windows you already have
+
+![The QuantOS Panel: live memory, process and service counts, with pages for privacy, performance, desktop, updates and apps](docs/panel.png)
+
+1. Download **`QuantOS-Beta.exe`** from [Releases](../../releases) and check its SHA-256 against `QuantOS-Beta.exe.sha256`. It isn't signed yet, so Windows SmartScreen may warn you before it opens.
+2. Open it. Nothing has changed yet. Choose **Try the file manager** to open it once without installing anything, or **Slim this PC** to see the full list of changes.
+3. Tick or untick what you like, then click **Slim this PC**. It makes a Windows restore point first.
+4. Restart. **QuantOS Panel (beta)** is now in Start.
+
+**The QuantOS Panel** shows memory, processes and services live, and has a switch for every setting. Changes apply as soon as you click; a few finish when you sign out or restart, and it tells you which. You can also remove more built-in apps there, or get removed ones back from the Microsoft Store.
+
+**Undo everything** is in the Panel and in Settings > Apps. Before QuantOS changes a setting it writes down the value that was there, and undo puts exactly that back. If you changed the setting yourself afterwards, yours stays. Apps you removed have to be reinstalled from the Store, and the data they kept on the PC is gone.
+
+**What it saves:** with the suggested choices, a stock Windows 11 Pro virtual machine with 4 GB of RAM went from **1.98 GB to 1.65 GB of memory in use (about 17% less)** and from **124 to 79 processes**, about 10 minutes after starting. Defender was on and Edge stayed. This is one virtual machine, so your PC will differ. The ISO saves more.
+
+It is gentler than the ISO, because it runs on a PC somebody already uses:
+- Your files, your other apps, Edge, OneDrive, printing, sharing, Xbox services, Windows Update and Defender are left alone unless you switch something yourself.
+- **Defender:** the Panel can turn off its real-time protection, for test PCs only. Turn off Tamper Protection in Windows Security first; QuantOS doesn't try to get around it. Defender's program keeps running, so this saves almost no memory (1.65 GB before, 1.63 GB after in our virtual machine). Only the ISO can leave Defender off completely.
+- Apps you have opened before are not ticked for removal.
+- How your desktop looks stays the same unless you switch something on.
+- It won't run on PCs managed by a work or school, or on Windows 10.
+
+## Build a slim ISO
 
 **You need:**
 - A Windows 10 or 11 PC to build on, with an administrator account and about 20 GB of free disk space.
@@ -52,8 +84,8 @@ These are small samples from one laptop and its virtual machines, so your result
 - Microsoft's free ISO writer, `oscdimg`. Install the [Windows ADK](https://learn.microsoft.com/windows-hardware/get-started/adk-install) and tick only **Deployment Tools**.
 
 **Steps:**
-1. Download `QuantOS.zip` from [Releases](../../releases) and unzip it. Check its SHA-256 against `QuantOS.zip.sha256`.
-2. Double-click **`Build.cmd`** in File Explorer and approve the admin prompt. **QuantOS Builder** opens.
+1. Download **`QuantOS-Beta.exe`** from [Releases](../../releases) and check its SHA-256 against `QuantOS-Beta.exe.sha256`.
+2. Open it, choose **Make a slim ISO** and approve the admin prompt. **QuantOS Builder** opens. It changes nothing on the PC you build on.
 3. On **Windows image**, choose your ISO and the edition your PC is licensed for (most laptops come with Home).
 4. Go through the pages and tick what you want removed or changed: **Apps**, **Components**, **Privacy**, **Performance and desktop**, **Security and updates**, **Setup and extras**. Everything starts at the recommended choice, so you can also go straight to **Build**.
 5. Click **Build ISO**. It takes 20–40 minutes, with progress shown in the window. The slim ISO is saved next to the original as `<name>-slim.iso` unless you choose another place.
@@ -63,11 +95,11 @@ Setup still asks which disk to install to: nothing is wiped without you choosing
 
 **Save settings...** on the Build page writes your choices to a file. Share it, or load it next time with **Load settings...**. The builder also reopens with your last choices.
 
-Start `Build.cmd` from File Explorer, not from a terminal inside another app. Some apps run their terminals in a sandbox where Windows' image tool (DISM) can't open the image.
+Open the exe (or `Build.cmd`) from File Explorer, not from a terminal inside another app. Some apps run their terminals in a sandbox where Windows' image tool (DISM) can't open the image.
 
 ### Command line
 
-Everything the window does is also available from an admin PowerShell:
+Download `QuantOS.zip` instead: it has the builder as plain scripts (`Build.cmd` opens the same window). Everything the window does is also available from an admin PowerShell:
 
 ```powershell
 .\build.ps1 -Iso D:\Win11.iso -Edition "Windows 11 Home"
@@ -122,6 +154,8 @@ Everything the window does is also available from an admin PowerShell:
 
 ## Changing things back
 
+This is for PCs installed from a QuantOS ISO. If you used `QuantOS-Beta.exe`, use the QuantOS Panel instead.
+
 Open **QuantOS Settings** from Start. It lists each change QuantOS made, shows whether it's on, and switches it between **Windows default** and **QuantOS** with one click: Defender, the Windows Security app, automatic updates, the policies that make Settings say "managed by your organization", problem reports, telemetry, trimmed services, low-memory tuning and search indexing. Some changes finish after a restart; it tells you when, and asks before restarting.
 
 The same folder, `C:\Program Files\QuantOS\Tools`, also has:
@@ -162,7 +196,9 @@ cargo build --release
 
 **Does it work on PCs that don't meet Windows 11's requirements?** Setup is allowed to install without TPM 2.0, Secure Boot or a supported CPU. Microsoft doesn't support that configuration and may not offer feature updates on such PCs.
 
-**Is my data sent anywhere?** No. The script works offline on your own ISO and downloads nothing.
+**Is my data sent anywhere?** No. The app and the builder both work offline and download nothing.
+
+**Can I use it on my main PC?** Please don't yet. It's a beta: use a virtual machine or a spare PC.
 
 ## Licence
 

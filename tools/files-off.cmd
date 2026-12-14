@@ -10,4 +10,8 @@ reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" /v
 taskkill /f /im quantos.exe >nul 2>&1
 taskkill /f /im explorer.exe >nul 2>&1
 start explorer.exe
+rem its copy goes too, once the program has let go of it
+ping -n 2 127.0.0.1 >nul
+del /q "%LOCALAPPDATA%\QuantOS\quantos.exe" "%LOCALAPPDATA%\QuantOS\old*.exe" 2>nul
+rmdir "%LOCALAPPDATA%\QuantOS" 2>nul
 echo Folders and Win+E open in File Explorer again.

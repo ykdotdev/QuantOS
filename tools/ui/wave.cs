@@ -102,3 +102,54 @@ namespace QuantOSUi {
     }
   }
 }
+
+namespace QuantOSUi
+{
+    using System;
+    using System.Runtime.InteropServices;
+
+    /// What the QuantOS Panel asks Windows for several times a minute, without a WMI query each time.
+    public static class Sys
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Perf
+        {
+            public uint cb;
+            public UIntPtr CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable, SystemCache, KernelTotal, KernelPaged, KernelNonpaged, PageSize;
+            public uint Handles, Processes, Threads;
+        }
+        [DllImport("kernel32", EntryPoint = "K32GetPerformanceInfo")] static extern bool GetPerf(ref Perf p, uint cb);
+        [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern uint GetCompressedFileSizeW(string file, out uint high);
+        [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool SendNotifyMessageW(IntPtr w, uint msg, IntPtr wp, string lp);
+        [DllImport("shell32")] static extern void SHChangeNotify(int what, uint flags, IntPtr a, IntPtr b);
+
+        [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+        public static void OwnTaskbarButton(string id) { SetCurrentProcessExplicitAppUserModelID(id); }
+
+        [DllImport("powrprof")] static extern bool GetPwrCapabilities(byte[] caps);
+        /// Whether this PC can hibernate, and whether its hibernation file is there.
+        public static bool[] Hibernation() { var c = new byte[256]; GetPwrCapabilities(c); return new[] { c[6] != 0, c[8] != 0 }; }
+
+        /// Memory in use, memory installed (bytes), number of processes.
+        public static double[] Memory()
+        {
+            var p = new Perf();
+            p.cb = (uint)Marshal.SizeOf(typeof(Perf));
+            GetPerf(ref p, p.cb);
+            double page = p.PageSize.ToUInt64();
+            return new[] { (p.PhysicalTotal.ToUInt64() - p.PhysicalAvailable.ToUInt64()) * page, p.PhysicalTotal.ToUInt64() * page, (double)p.Processes };
+        }
+        public static double SizeOnDisk(string file)
+        {
+            uint high;
+            uint low = GetCompressedFileSizeW(file, out high);
+            return ((ulong)high << 32) + low;
+        }
+        /// Open windows and the taskbar read their settings again.
+        public static void SettingsChanged()
+        {
+            foreach (var what in new[] { "Policy", "TraySettings", "ShellState" }) SendNotifyMessageW(new IntPtr(0xffff), 0x1A, IntPtr.Zero, what);
+            SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+}
